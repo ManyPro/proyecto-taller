@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import CustomerProfile from '../models/CustomerProfile.js';
 import VehicleServiceSchedule from '../models/VehicleServiceSchedule.js';
+import Sale from '../models/Sale.js';
+import Note from '../models/Note.js';
 import { logger } from '../lib/logger.js';
 
 /**
@@ -35,7 +37,6 @@ export const searchCustomerByPlate = async (req, res) => {
     res.json({
       customer: {
         plate: profile.plate,
-        tier: profile.tier || 'General',
         customer: {
           name: profile.customer?.name || '',
           phone: profile.customer?.phone || '',
@@ -59,92 +60,103 @@ export const searchCustomerByPlate = async (req, res) => {
 };
 
 /**
- * Obtener tier de un cliente
- * GET /api/v1/customers/:companyId/:plate/tier
+ * Historial completo de un cliente por placa: perfil, ventas cerradas y notas
+ * GET /api/v1/customers/:plate/history
  */
-export const getCustomerTier = async (req, res) => {
+export const getCustomerHistory = async (req, res) => {
   try {
     const { companyId } = req;
-    const { plate } = req.params;
+    const plateUpper = String(req.params.plate || '').trim().toUpperCase();
 
     if (!companyId) {
       return res.status(400).json({ error: 'companyId requerido' });
     }
-
-    if (!plate) {
+    if (!plateUpper) {
       return res.status(400).json({ error: 'Placa es requerida' });
     }
 
-    const plateUpper = String(plate).trim().toUpperCase();
+    const [profile, sales, notes] = await Promise.all([
+      CustomerProfile.findOne({ companyId, plate: plateUpper }).lean(),
+      Sale.find({ companyId, 'vehicle.plate': plateUpper, status: 'closed' })
+        .select('number name closedAt createdAt customer vehicle items subtotal tax discount total notes specialNotes technician closingTechnician initialTechnician')
+        .sort({ closedAt: -1, createdAt: -1 })
+        .limit(1000)
+        .lean(),
+      Note.find({ companyId, plate: plateUpper })
+        .select('type text amount responsible technician createdAt')
+        .sort({ createdAt: -1 })
+        .limit(500)
+        .lean()
+    ]);
 
-    const profile = await CustomerProfile.findOne({
-      companyId,
-      plate: plateUpper
-    }).select('plate tier').lean();
-
-    if (!profile) {
-      return res.status(404).json({ error: 'Cliente no encontrado' });
+    if (!profile && sales.length === 0 && notes.length === 0) {
+      return res.status(404).json({ error: 'No hay registros para esta placa' });
     }
+
+    const latestSale = sales[0] || null;
+    const lastMileage = profile?.vehicle?.mileage || sales.find((s) => s.vehicle?.mileage)?.vehicle?.mileage || null;
+    const vehicleSource = profile?.vehicle || latestSale?.vehicle || {};
+    const customerSource = profile?.customer || latestSale?.customer || {};
+    const visitDates = sales.map((s) => s.closedAt || s.createdAt).filter(Boolean);
 
     res.json({
-      plate: profile.plate,
-      tier: profile.tier || 'General'
-    });
-  } catch (error) {
-    logger.error('[customer.getTier] Error', { error: error.message, stack: error.stack });
-    res.status(500).json({ error: 'Error al obtener tier del cliente' });
-  }
-};
-
-/**
- * Actualizar tier de un cliente
- * PUT /api/v1/customers/:companyId/:plate/tier
- * body: { tier: 'General' | 'GOLD' }
- */
-export const updateCustomerTier = async (req, res) => {
-  try {
-    const { companyId } = req;
-    const { plate } = req.params;
-    const { tier } = req.body;
-
-    if (!companyId) {
-      return res.status(400).json({ error: 'companyId requerido' });
-    }
-
-    if (!plate) {
-      return res.status(400).json({ error: 'Placa es requerida' });
-    }
-
-    if (!tier || !['General', 'GOLD'].includes(tier)) {
-      return res.status(400).json({ error: 'Tier debe ser "General" o "GOLD"' });
-    }
-
-    const plateUpper = String(plate).trim().toUpperCase();
-
-    const profile = await CustomerProfile.findOneAndUpdate(
-      { companyId, plate: plateUpper },
-      { tier },
-      { new: true, runValidators: true }
-    ).select('plate tier').lean();
-
-    if (!profile) {
-      return res.status(404).json({ error: 'Cliente no encontrado' });
-    }
-
-    logger.info('[customer.updateTier] Tier actualizado', {
-      companyId,
       plate: plateUpper,
-      tier
-    });
-
-    res.json({
-      success: true,
-      plate: profile.plate,
-      tier: profile.tier
+      customer: {
+        name: customerSource.name || '',
+        phone: customerSource.phone || '',
+        email: customerSource.email || '',
+        idNumber: customerSource.idNumber || '',
+        address: customerSource.address || ''
+      },
+      vehicle: {
+        brand: vehicleSource.brand || '',
+        line: vehicleSource.line || '',
+        engine: vehicleSource.engine || '',
+        year: vehicleSource.year || null,
+        lastMileage
+      },
+      summary: {
+        totalVisits: sales.length,
+        totalAmount: sales.reduce((sum, s) => sum + (Number(s.total) || 0), 0),
+        firstVisit: visitDates.length ? visitDates[visitDates.length - 1] : null,
+        lastVisit: visitDates.length ? visitDates[0] : null,
+        totalNotes: notes.length
+      },
+      sales: sales.map((s) => ({
+        id: s._id,
+        number: s.number || null,
+        date: s.closedAt || s.createdAt,
+        mileage: s.vehicle?.mileage || null,
+        technician: s.closingTechnician || s.technician || s.initialTechnician || '',
+        items: (s.items || []).map((it) => ({
+          source: it.source,
+          sku: it.sku || '',
+          name: it.name || '',
+          qty: it.qty || 0,
+          unitPrice: it.unitPrice || 0,
+          total: it.total || 0,
+          isComboChild: String(it.sku || '').toUpperCase().startsWith('CP-')
+        })),
+        subtotal: s.subtotal || 0,
+        tax: s.tax || 0,
+        discount: s.discount || null,
+        total: s.total || 0,
+        notes: s.notes || '',
+        specialNotes: s.specialNotes || []
+      })),
+      notes: notes.map((n) => ({
+        id: n._id,
+        type: n.type,
+        text: n.text || '',
+        amount: n.amount || 0,
+        responsible: n.responsible || '',
+        technician: n.technician || '',
+        date: n.createdAt
+      }))
     });
   } catch (error) {
-    logger.error('[customer.updateTier] Error', { error: error.message, stack: error.stack });
-    res.status(500).json({ error: 'Error al actualizar tier del cliente' });
+    logger.error('[customer.history] Error', { error: error.message, stack: error.stack });
+    res.status(500).json({ error: 'Error al obtener historial del cliente' });
   }
 };
 
@@ -240,8 +252,7 @@ export const getCustomerSchedule = async (req, res) => {
         brand: profile.vehicle?.brand || '',
         line: profile.vehicle?.line || '',
         engine: profile.vehicle?.engine || '',
-        year: profile.vehicle?.year || null,
-        tier: profile.tier || 'General'
+        year: profile.vehicle?.year || null
       },
       schedule: {
         currentMileage: currentMileage,
@@ -271,8 +282,8 @@ export const getCustomerSchedule = async (req, res) => {
 };
 
 /**
- * Listar todos los clientes con sus tiers (para administración)
- * GET /api/v1/customers/:companyId/list?search=...
+ * Listar clientes por placa (para administración)
+ * GET /api/v1/customers/list?search=...
  */
 export const listCustomers = async (req, res) => {
   try {
@@ -303,7 +314,7 @@ export const listCustomers = async (req, res) => {
     // Obtener clientes
     const [customers, total] = await Promise.all([
       CustomerProfile.find(query)
-        .select('plate tier customer.name customer.phone vehicle.brand vehicle.line vehicle.engine vehicle.year vehicle.mileage')
+        .select('plate customer.name customer.phone vehicle.brand vehicle.line vehicle.engine vehicle.year vehicle.mileage updatedAt')
         .sort({ plate: 1 })
         .skip(skip)
         .limit(limitNum)
@@ -314,7 +325,7 @@ export const listCustomers = async (req, res) => {
     res.json({
       customers: customers.map(c => ({
         plate: c.plate,
-        tier: c.tier || 'General',
+        updatedAt: c.updatedAt || null,
         customer: {
           name: c.customer?.name || '',
           phone: c.customer?.phone || ''

@@ -4,6 +4,12 @@ import Sale from '../models/Sale.js';
 import VehicleServiceSchedule from '../models/VehicleServiceSchedule.js';
 import Company from '../models/Company.js';
 import { logger } from '../lib/logger.js';
+import { sanitizeCustomerPortalConfig } from '../lib/customerPortal.js';
+
+async function loadCustomerPortalConfig(companyId) {
+  const company = await Company.findById(companyId).select('customerPortal').lean();
+  return sanitizeCustomerPortalConfig(company);
+}
 
 /**
  * Listar talleres/empresas disponibles (público)
@@ -86,13 +92,15 @@ export const authenticateCustomer = async (req, res) => {
       return res.status(401).json({ error: 'Contraseña incorrecta' });
     }
 
+    const portal = await loadCustomerPortalConfig(companyId);
+
     // Retornar información básica del cliente (sin datos sensibles)
     res.json({
       success: true,
+      portal,
       customer: {
         name: profile.customer?.name || '',
         plate: profile.plate,
-        tier: profile.tier || 'General', // Incluir tier del cliente
         vehicle: {
           brand: profile.vehicle?.brand || '',
           line: profile.vehicle?.line || '',
@@ -148,6 +156,20 @@ export const getVehicleServices = async (req, res) => {
     const phoneFirst6 = customerPhone.substring(0, 6);
     if (phoneFirst6 !== phonePasswordStr) {
       return res.status(401).json({ error: 'Contraseña incorrecta' });
+    }
+
+    const portal = await loadCustomerPortalConfig(companyId);
+    const vehiclePayload = {
+      plate: profile.plate,
+      brand: profile.vehicle?.brand || '',
+      line: profile.vehicle?.line || '',
+      engine: profile.vehicle?.engine || '',
+      year: profile.vehicle?.year || null,
+      currentMileage: profile.vehicle?.mileage || null
+    };
+
+    if (!portal.showHistory) {
+      return res.json({ vehicle: vehiclePayload, portal, servicesHistory: [] });
     }
 
     // Buscar todas las ventas cerradas para este vehículo
@@ -398,16 +420,21 @@ export const getVehicleServices = async (req, res) => {
       }
     });
 
+    const visibleHistory = servicesHistory.map((entry) => ({
+      ...entry,
+      technician: portal.showTechnician ? entry.technician : '',
+      total: portal.showPrices ? entry.total : null,
+      services: entry.services.map((svc) => ({
+        ...svc,
+        unitPrice: portal.showPrices ? svc.unitPrice : null,
+        total: portal.showPrices ? svc.total : null
+      }))
+    }));
+
     res.json({
-      vehicle: {
-        plate: profile.plate,
-        brand: profile.vehicle?.brand || '',
-        line: profile.vehicle?.line || '',
-        engine: profile.vehicle?.engine || '',
-        year: profile.vehicle?.year || null,
-        currentMileage: profile.vehicle?.mileage || null
-      },
-      servicesHistory
+      vehicle: vehiclePayload,
+      portal,
+      servicesHistory: visibleHistory
     });
   } catch (error) {
     logger.error('[customer.public.services] Error', { error: error.message, stack: error.stack });
