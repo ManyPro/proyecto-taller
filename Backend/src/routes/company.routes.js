@@ -2,6 +2,7 @@ import { Router } from 'express';
 import Company from '../models/Company.js';
 import TechnicianConfig from '../models/TechnicianConfig.js';
 import { authCompany } from '../middlewares/auth.js';
+import { CUSTOMER_PORTAL_KEYS, sanitizeCustomerPortalConfig } from '../lib/customerPortal.js';
 
 const router = Router();
 const DEFAULT_APPOINTMENT_COLOR = '#2563EB';
@@ -741,6 +742,24 @@ router.patch('/boss-portal', async (req, res) => {
 
   await req.companyDoc.save();
   res.json({ bossPortal: sanitizeBossPortalConfig(req.companyDoc) });
+});
+
+// ========== Qué ve el cliente (portal público) ==========
+router.get('/customer-portal', (req, res) => {
+  res.json({ customerPortal: sanitizeCustomerPortalConfig(req.companyDoc) });
+});
+
+router.patch('/customer-portal', async (req, res) => {
+  const patch = req.body || {};
+  if (typeof patch !== 'object' || Array.isArray(patch)) {
+    return res.status(400).json({ error: 'payload inválido' });
+  }
+  const next = sanitizeCustomerPortalConfig(req.companyDoc);
+  CUSTOMER_PORTAL_KEYS.forEach((key) => {
+    if (patch[key] !== undefined) next[key] = patch[key] === true;
+  });
+  await Company.updateOne({ _id: req.companyDoc._id }, { $set: { customerPortal: next } });
+  res.json({ customerPortal: next });
 });
 
 // ========== Toggle CatÃ¡logo PÃºblico ==========

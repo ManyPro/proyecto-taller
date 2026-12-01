@@ -496,7 +496,7 @@ function renderServicesHistory(servicesHistory) {
           </svg>
           ${escapeHtml(service.name)}
         </span>
-        <span class="text-blue-400 font-semibold">${formatCurrency(service.total)}</span>
+        ${service.total == null ? '' : `<span class="text-blue-400 font-semibold">${formatCurrency(service.total)}</span>`}
       </li>`
     ).join('');
 
@@ -528,8 +528,10 @@ function renderServicesHistory(servicesHistory) {
             ` : ''}
           </div>
           <div class="text-right sm:text-left sm:ml-auto">
-            <p class="text-xs text-slate-400 mb-1">Total</p>
-            <p class="text-2xl font-bold text-white">${formatCurrency(sale.total)}</p>
+            ${sale.total == null ? '' : `
+              <p class="text-xs text-slate-400 mb-1">Total</p>
+              <p class="text-2xl font-bold text-white">${formatCurrency(sale.total)}</p>
+            `}
             ${sale.mileage ? `
               <div class="flex items-center justify-end gap-1 mt-2 text-sm text-slate-400">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1055,27 +1057,11 @@ async function handleLogin(e) {
     // Renderizar información del vehículo (incluyendo placa)
     renderVehicleInfo(state.customer.vehicle, state.plate);
 
-    // Configurar visibilidad de pestañas según tier
-    const tier = state.customer.tier || 'General';
+    state.portal = authResult.portal || {};
     const tabSchedule = document.getElementById('tabSchedule');
     const scheduleTab = document.getElementById('scheduleTab');
-    
-    if (tier === 'General') {
-      // Cliente General: ocultar pestaña de planilla
-      if (tabSchedule) {
-        tabSchedule.classList.add('hidden');
-      }
-      if (scheduleTab) {
-        scheduleTab.classList.add('hidden');
-      }
-    } else if (tier === 'GOLD') {
-      // Cliente GOLD: mostrar ambas pestañas
-      if (tabSchedule) {
-        tabSchedule.classList.remove('hidden');
-      }
-      // Cargar planilla solo si es GOLD
-      await loadSchedule();
-    }
+    if (tabSchedule) tabSchedule.classList.add('hidden');
+    if (scheduleTab) scheduleTab.classList.add('hidden');
 
     // Cargar servicios (siempre disponible)
     await loadServices();

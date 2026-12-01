@@ -2,9 +2,8 @@ import { Router } from 'express';
 import { authCompany } from '../middlewares/auth.js';
 import {
   searchCustomerByPlate,
-  getCustomerTier,
-  updateCustomerTier,
   getCustomerSchedule,
+  getCustomerHistory,
   listCustomers
 } from '../controllers/customer.controller.js';
 
@@ -20,14 +19,10 @@ router.get('/search', searchCustomerByPlate);
 // Listar clientes
 router.get('/list', listCustomers);
 
-// Obtener tier de un cliente
-router.get('/:plate/tier', getCustomerTier);
-
-// Actualizar tier de un cliente
-router.put('/:plate/tier', updateCustomerTier);
+// Historial completo por placa (ventas cerradas + notas)
+router.get('/:plate/history', getCustomerHistory);
 
 // Obtener planilla de servicios (uso corporativo)
 router.get('/:plate/schedule', getCustomerSchedule);
 
 export default router;
-

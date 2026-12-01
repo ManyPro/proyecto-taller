@@ -51,6 +51,14 @@ const CompanySchema = new mongoose.Schema(
       }
     },
 
+    // Qué ve el cliente en el portal público (placa + teléfono)
+    customerPortal: {
+      showHistory: { type: Boolean, default: true },
+      showPrices: { type: Boolean, default: true },
+      showTechnician: { type: Boolean, default: true },
+      showDiagnostics: { type: Boolean, default: true }
+    },
+
     // Compartir base de datos: desde la empresa principal, se pueden agregar múltiples empresas secundarias
     // Cuando se comparte BD, se comparte TODA la data (ventas, calendario, inventario, clientes, etc.)
     sharedDatabaseConfig: {

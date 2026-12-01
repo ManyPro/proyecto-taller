@@ -66,6 +66,42 @@
     .custom-scrollbar::-webkit-scrollbar-thumb:hover {
       background: rgba(148, 163, 184, 0.7);
     }
+
+    .cl-count-badge {
+      display: inline-flex; align-items: center; gap: .4rem;
+      padding: .35rem .8rem; border-radius: 999px;
+      background: rgba(37, 99, 235, .2); border: 1px solid rgba(59, 130, 246, .5);
+      color: #93c5fd; font-weight: 700; font-size: .9rem;
+    }
+    .cl-customer-row { cursor: pointer; }
+    .cl-customer-row:hover { border-color: rgba(59, 130, 246, .6) !important; }
+
+    .cl-modal {
+      position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center;
+      background: rgba(2, 6, 23, .75); padding: 2rem 1rem; overflow-y: auto;
+    }
+    .cl-modal.hidden { display: none; }
+    .cl-modal-panel { width: 100%; max-width: 64rem; }
+    .cl-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
+    .cl-sale-items { width: 100%; border-collapse: collapse; font-size: .875rem; }
+    .cl-sale-items th, .cl-sale-items td { padding: .35rem .5rem; text-align: left; border-bottom: 1px solid rgba(71, 85, 105, .4); }
+    .cl-sale-items td.num, .cl-sale-items th.num { text-align: right; white-space: nowrap; }
+    .cl-sale-items tr.combo-child td { padding-left: 1.5rem; opacity: .75; }
+
+    .cl-switch-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+      padding: 1rem; border-radius: .5rem; border: 1px solid rgba(71, 85, 105, .5); background: rgba(15, 23, 42, .5);
+    }
+    .cl-switch { position: relative; width: 48px; height: 26px; flex-shrink: 0; }
+    .cl-switch input { opacity: 0; width: 0; height: 0; }
+    .cl-switch span {
+      position: absolute; inset: 0; border-radius: 999px; background: #475569; transition: background .2s; cursor: pointer;
+    }
+    .cl-switch span::before {
+      content: ''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: transform .2s;
+    }
+    .cl-switch input:checked + span { background: #2563eb; }
+    .cl-switch input:checked + span::before { transform: translateX(22px); }
   </style>
 </head>
 <body class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 min-h-screen">
@@ -94,15 +130,26 @@
         </svg>
       </div>
       <h1 class="text-4xl md:text-5xl font-bold text-white mb-3">Gestión de Clientes</h1>
-      <p class="text-slate-300 text-lg">Administra planillas de servicios y configura tiers de clientes</p>
+      <p class="text-slate-300 text-lg">Clientes por placa, historial completo y lo que ve el cliente en su portal</p>
     </div>
 
     <!-- Tabs Internos -->
     <div class="mb-6 fade-in">
       <div class="flex space-x-1 bg-slate-800/50 rounded-lg p-1 border border-slate-700/50">
         <button
-          id="tabPlanilla"
+          id="tabClientes"
+          data-tab="clientes"
           class="tab-button flex-1 px-6 py-3 font-medium text-slate-300 bg-blue-600 rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path>
+          </svg>
+          Clientes
+        </button>
+        <button
+          id="tabPlanilla"
+          data-tab="planilla"
+          class="tab-button flex-1 px-6 py-3 font-medium text-slate-400 hover:text-slate-300 rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
@@ -110,19 +157,72 @@
           Planilla
         </button>
         <button
-          id="tabTiers"
+          id="tabPortal"
+          data-tab="portal"
           class="tab-button flex-1 px-6 py-3 font-medium text-slate-400 hover:text-slate-300 rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
           </svg>
-          Tiers
+          Portal del cliente
         </button>
       </div>
     </div>
 
+    <!-- Pestaña Clientes -->
+    <div id="clientesTab" class="tab-content fade-in">
+      <div class="bg-slate-800/70 backdrop-blur-sm rounded-xl shadow-xl p-6 border border-slate-700/50">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+          <div class="flex items-center gap-3">
+            <div class="p-2 bg-blue-600/20 rounded-lg">
+              <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path>
+              </svg>
+            </div>
+            <h3 class="text-xl font-bold text-white">Clientes</h3>
+            <span id="customersCount" class="cl-count-badge">— placas</span>
+          </div>
+          <div class="flex gap-3">
+            <input
+              type="text"
+              id="searchCustomer"
+              placeholder="Buscar por placa, nombre o teléfono..."
+              class="flex-1 px-4 py-2 bg-slate-900/70 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+            />
+            <button
+              id="refreshCustomersBtn"
+              class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-all flex items-center gap-2"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+              </svg>
+              Actualizar
+            </button>
+          </div>
+        </div>
+
+        <p id="customersSearchInfo" class="text-sm text-slate-400 mb-3 hidden"></p>
+
+        <div id="customersList" class="space-y-3 custom-scrollbar max-h-[600px] overflow-y-auto"></div>
+
+        <div class="text-center mt-4">
+          <button id="loadMoreCustomersBtn" class="hidden px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-all text-sm font-semibold">
+            Cargar más
+          </button>
+        </div>
+
+        <div id="noCustomers" class="text-center py-12 text-slate-400 hidden">
+          <p class="text-lg font-medium">No se encontraron clientes</p>
+          <p class="text-sm mt-2">No hay clientes registrados o no coinciden con la búsqueda.</p>
+        </div>
+
+        <div id="customersError" class="hidden mt-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-300 text-sm text-center"></div>
+      </div>
+    </div>
+
     <!-- Pestaña Planilla -->
-    <div id="planillaTab" class="tab-content fade-in">
+    <div id="planillaTab" class="tab-content hidden fade-in">
       <div class="bg-slate-800/70 backdrop-blur-sm rounded-xl shadow-xl p-6 border border-slate-700/50">
         <div class="flex items-center gap-3 mb-6">
           <div class="p-2 bg-green-600/20 rounded-lg">
@@ -209,57 +309,42 @@
       </div>
     </div>
 
-    <!-- Pestaña Tiers -->
-    <div id="tiersTab" class="tab-content hidden fade-in">
+    <!-- Pestaña Portal del cliente -->
+    <div id="portalTab" class="tab-content hidden fade-in">
       <div class="bg-slate-800/70 backdrop-blur-sm rounded-xl shadow-xl p-6 border border-slate-700/50">
-        <div class="flex items-center justify-between mb-6">
-          <div class="flex items-center gap-3">
-            <div class="p-2 bg-yellow-600/20 rounded-lg">
-              <svg class="w-6 h-6 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path>
-              </svg>
-            </div>
-            <h3 class="text-xl font-bold text-white">Configuración de Tiers</h3>
+        <div class="flex items-center gap-3 mb-2">
+          <div class="p-2 bg-green-600/20 rounded-lg">
+            <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+            </svg>
           </div>
-          <div class="flex gap-3">
-            <input
-              type="text"
-              id="searchCustomerTier"
-              placeholder="Buscar por placa, nombre o teléfono..."
-              class="px-4 py-2 bg-slate-900/70 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-            />
-            <button
-              id="refreshCustomersBtn"
-              class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-all flex items-center gap-2"
-            >
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-              </svg>
-              Actualizar
-            </button>
-          </div>
+          <h3 class="text-xl font-bold text-white">Qué ve el cliente</h3>
         </div>
+        <p class="text-sm text-slate-400 mb-6">Aplica a todos los clientes por igual cuando entran al portal con su placa y teléfono. Los cambios se guardan al instante.</p>
 
-        <!-- Lista de clientes -->
-        <div id="customersList" class="space-y-3 custom-scrollbar max-h-[600px] overflow-y-auto">
-          <!-- Se llenará dinámicamente -->
-        </div>
+        <div id="portalSettings" class="space-y-3"></div>
 
-        <div id="noCustomers" class="text-center py-12 text-slate-400 hidden">
-          <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
-          </svg>
-          <p class="text-lg font-medium">No se encontraron clientes</p>
-          <p class="text-sm mt-2">No hay clientes registrados o no coinciden con la búsqueda.</p>
-        </div>
-
-        <!-- Mensaje de error -->
-        <div id="tiersError" class="hidden mt-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-300 text-sm text-center"></div>
+        <div id="portalError" class="hidden mt-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-300 text-sm text-center"></div>
       </div>
     </div>
   </div>
 
-  <script src="assets/js/clientes.js?v=20260106v3"></script>
+  <!-- Modal historial del cliente -->
+  <div id="historyModal" class="cl-modal hidden" role="dialog" aria-modal="true">
+    <div class="cl-modal-panel bg-slate-800 rounded-xl shadow-xl border border-slate-700/50 p-6">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-6">
+        <h3 id="historyTitle" class="text-2xl font-bold text-white">Historial</h3>
+        <div class="flex gap-3">
+          <button id="historyPrintBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all text-sm font-semibold">Imprimir / PDF</button>
+          <button id="historyCloseBtn" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-all text-sm font-semibold">Cerrar</button>
+        </div>
+      </div>
+      <div id="historyBody" class="space-y-6"></div>
+    </div>
+  </div>
+
+  <script src="assets/js/clientes.js?v=20261201v1"></script>
 </body>
 </html>
 
