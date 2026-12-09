@@ -29,6 +29,7 @@ function publicDiagnosis(doc) {
     technicianName: row.technicianName || '',
     mileage: row.mileage,
     sections: row.sections || [],
+    generalNote: row.generalNote || '',
     status: row.status,
     report: row.report?.generatedAt ? row.report : null,
     reviewNote: row.reviewNote || '',
@@ -58,19 +59,26 @@ export const listOpenSales = async (req, res) => {
   const diagnoses = await TechnicianDiagnosis.find({
     companyId: ctx.dataCompanyId,
     saleId: { $in: sales.map((sale) => sale._id) }
-  }).select('saleId status').lean();
-  const bySale = new Map(diagnoses.map((row) => [String(row.saleId), row.status]));
+  }).select('saleId status report.generatedAt').lean();
+  const bySale = new Map(diagnoses.map((row) => [String(row.saleId), row]));
   res.json({
-    sales: sales.map((sale) => ({
-      id: sale._id,
-      number: sale.number || null,
-      plate: sale.vehicle?.plate || 'SIN PLACA',
-      customer: sale.customer?.name || '',
-      vehicle: [sale.vehicle?.brand, sale.vehicle?.line].filter(Boolean).join(' '),
-      mileage: sale.vehicle?.mileage || null,
-      createdAt: sale.createdAt,
-      diagnosisStatus: bySale.get(String(sale._id)) || ''
-    }))
+    sales: sales.map((sale) => {
+      const diagnosis = bySale.get(String(sale._id));
+      const status = diagnosis?.status || '';
+      const reportReady = !!diagnosis?.report?.generatedAt || status === 'submitted' || status === 'published';
+      const progress = reportReady ? 'done' : (status === 'draft' ? 'draft' : 'none');
+      return {
+        id: sale._id,
+        number: sale.number || null,
+        plate: sale.vehicle?.plate || 'SIN PLACA',
+        customer: sale.customer?.name || '',
+        vehicle: [sale.vehicle?.brand, sale.vehicle?.line].filter(Boolean).join(' '),
+        mileage: sale.vehicle?.mileage || null,
+        createdAt: sale.createdAt,
+        diagnosisStatus: status,
+        progress
+      };
+    })
   });
 };
 
@@ -130,9 +138,11 @@ export const saveDiagnosis = async (req, res) => {
   if (submit && !existing?.report?.generatedAt) {
     return res.status(400).json({ error: 'Genera el reporte antes de enviarlo a la empresa' });
   }
+  const generalNote = String(req.body?.generalNote || '').trim().slice(0, 1000);
   const sectionsChanged = existing && JSON.stringify(existing.sections || []) !== JSON.stringify(sections);
   const mileageChanged = existing && Number(existing.mileage) !== Number(mileage);
-  if (submit && (sectionsChanged || mileageChanged)) {
+  const noteChanged = existing && String(existing.generalNote || '') !== generalNote;
+  if (submit && (sectionsChanged || mileageChanged || noteChanged)) {
     return res.status(400).json({ error: 'El reporte quedó desactualizado. Genéralo de nuevo antes de enviar.' });
   }
 
@@ -145,8 +155,9 @@ export const saveDiagnosis = async (req, res) => {
   diagnosis.technicianName = ctx.technicianName;
   diagnosis.mileage = mileage;
   diagnosis.sections = sections;
+  diagnosis.generalNote = generalNote;
   diagnosis.reviewNote = '';
-  if (!submit && (sectionsChanged || mileageChanged)) {
+  if (!submit && (sectionsChanged || mileageChanged || noteChanged)) {
     diagnosis.report = { headline: '', vehicleLine: '', sections: [], summary: '', recommendations: [], generatedAt: null };
   }
   if (submit) {
@@ -188,7 +199,8 @@ export const createReport = async (req, res) => {
       mileage: diagnosis.mileage,
       customerName: sale?.customer?.name || '',
       vehicle: [sale?.vehicle?.brand, sale?.vehicle?.line, sale?.vehicle?.year].filter(Boolean).join(' '),
-      sections: diagnosis.sections
+      sections: diagnosis.sections,
+      generalNote: diagnosis.generalNote || ''
     });
     await diagnosis.save();
     res.json({ diagnosis: publicDiagnosis(diagnosis) });

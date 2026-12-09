@@ -6,28 +6,43 @@
   <title>M&M - Técnico</title>
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b" />
   <link rel="stylesheet" href="./assets/ui.css?v=20260339" />
-  <link rel="stylesheet" href="./assets/css/pages/tecnico-portal.css?v=20261209v1" />
+  <link rel="stylesheet" href="./assets/css/pages/tecnico-portal.css?v=20261209v3" />
   <script src="./assets/js/config.js"></script>
   <style>
     .tp-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 16px; }
     .tp-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-    .tp-bubbles { display: flex; flex-wrap: wrap; gap: 14px; }
+    .tp-bubbles { display: flex; flex-wrap: wrap; gap: 18px; padding: 8px 4px 20px; }
     .tp-bubble {
-      width: 132px; min-height: 132px; border-radius: 999px; border: 2px solid rgba(59,130,246,.55);
-      background: rgba(15,23,42,.72); color: #fff; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; text-align: center; padding: 12px; cursor: pointer;
+      width: 118px; height: 118px; border-radius: 999px; border: 3px solid transparent;
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      padding: 12px; cursor: pointer; font-weight: 800; letter-spacing: .04em;
+      box-shadow: 0 10px 22px rgba(15, 23, 42, .12);
+      animation: tp-float 3.4s ease-in-out infinite;
     }
-    .tp-bubble strong { font-size: 1.05rem; letter-spacing: .04em; }
-    .tp-bubble span { font-size: .75rem; opacity: .8; }
-    .tp-section { border: 1px solid rgba(71,85,105,.5); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
-    .tp-rates { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-    .tp-rates label { border: 1px solid rgba(71,85,105,.7); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+    .tp-bubble:nth-child(2n) { animation-delay: .35s; }
+    .tp-bubble:nth-child(3n) { animation-delay: .7s; }
+    .tp-bubble:hover { animation-play-state: paused; transform: translateY(-4px) scale(1.05); }
+    .tp-bubble strong { font-size: 1rem; line-height: 1.15; }
+    .tp-empty { background: #fee2e2; color: #991b1b; border-color: #ef4444; }
+    .tp-draft { background: #ffedd5; color: #9a3412; border-color: #f97316; }
+    .tp-done { background: #dcfce7; color: #166534; border-color: #22c55e; }
+    @keyframes tp-float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-7px); }
+    }
+    .tp-sheet { background: #fff; border-radius: 22px; padding: 18px 16px 8px; box-shadow: 0 10px 28px rgba(15, 23, 42, .06); }
+    .tp-section { border: 0; border-bottom: 1px solid #e8eef5; border-radius: 0; padding: 14px 2px 16px; margin: 0; background: transparent; }
+    .tp-section strong { display: block; margin-bottom: 8px; font-size: 1.02rem; }
+    .tp-rates { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tp-rates label { border: 1px solid #dbe3ee; border-radius: 999px; padding: 7px 12px; cursor: pointer; background: #f8fafc; }
     .tp-rates input { margin-right: 4px; }
-    .tp-note { width: 100%; margin-top: 8px; }
-    body.theme-light .tp-bubble { background: #e0f2fe; color: #0f172a; }
+    .tp-note, .tp-extra-note { width: 100%; margin-top: 8px; border-radius: 14px; }
+    .tp-extra { margin-top: 18px; padding-top: 8px; }
+    .tp-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .85rem; margin: 0 0 12px; color: #475569; }
+    .tp-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 999px; margin-right: 4px; }
   </style>
 </head>
-<body data-page="tech-home">
+<body data-page="tech-home" class="theme-light" data-theme="light">
   <div class="tp-shell" style="padding: 16px; max-width: 980px; margin: 0 auto;">
     <div class="tp-top">
       <div>
@@ -43,6 +58,6 @@
     <div id="jobsPanel"></div>
     <div id="laborPanel" class="hidden"></div>
   </div>
-  <script src="./assets/js/tecnico-portal.js?v=20261209v2"></script>
+  <script src="./assets/js/tecnico-portal.js?v=20261209v3"></script>
 </body>
 </html>

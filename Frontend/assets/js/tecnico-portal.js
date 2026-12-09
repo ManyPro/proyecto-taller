@@ -5,7 +5,8 @@
   const TOKEN_KEY = 'taller.tech.token';
   const EMAIL_KEY = 'taller.tech.email';
 
-  const state = { sale: null, diagnosis: null, checklist: [] };
+  const state = { sale: null, diagnosis: null, checklist: [], jobsView: false, jobsSignature: '' };
+  let jobsTimer = null;
 
   function token() {
     try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
@@ -94,6 +95,8 @@
       setToken('');
       window.location.href = 'tecnico-login.html';
     });
+    document.body.classList.add('theme-light');
+    document.body.dataset.theme = 'light';
     document.getElementById('tabJobs')?.addEventListener('click', () => showTab('jobs'));
     document.getElementById('tabLabor')?.addEventListener('click', () => showTab('labor'));
     try {
@@ -113,27 +116,50 @@
     document.getElementById('tabJobs')?.classList.toggle('tp-btn-secondary', name !== 'jobs');
     document.getElementById('tabLabor')?.classList.toggle('tp-btn-primary', name === 'labor');
     document.getElementById('tabLabor')?.classList.toggle('tp-btn-secondary', name !== 'labor');
-    if (name === 'labor') loadLabor();
+    if (name === 'jobs') loadJobs();
+    if (name === 'labor') {
+      state.jobsView = false;
+      loadLabor();
+    }
   }
 
-  async function loadJobs() {
+  function watchJobs() {
+    if (jobsTimer) return;
+    jobsTimer = setInterval(() => {
+      if (state.jobsView) loadJobs(true);
+    }, 7000);
+  }
+
+  async function loadJobs(silent) {
     const panel = document.getElementById('jobsPanel');
+    state.jobsView = true;
+    watchJobs();
     const data = await api('/api/v1/technician/sales/open');
+    if (!state.jobsView) return;
     const sales = data.sales || [];
+    const signature = sales.map((sale) => `${sale.id}:${sale.progress || 'none'}`).join('|');
+    if (silent && signature === state.jobsSignature) return;
+    state.jobsSignature = signature;
     if (!sales.length) {
       panel.innerHTML = '<p>No hay ventas abiertas.</p>';
       return;
     }
-    panel.innerHTML = `<div class="tp-bubbles">${sales.map((sale) => `
-      <button type="button" class="tp-bubble" data-sale="${sale.id}">
+    panel.innerHTML = `
+      <p class="tp-legend"><span><i style="background:#ef4444"></i>Sin empezar</span><span><i style="background:#f97316"></i>Borrador</span><span><i style="background:#22c55e"></i>Reporte listo</span></p>
+      <div class="tp-bubbles">${sales.map((sale) => `
+      <button type="button" class="tp-bubble ${bubbleClass(sale.progress)}" data-sale="${sale.id}">
         <strong>${escapeHtml(sale.plate)}</strong>
-        <span>#${escapeHtml(sale.number || '-')}</span>
-        <span>${escapeHtml(statusLabel(sale.diagnosisStatus))}</span>
       </button>
     `).join('')}</div>`;
     panel.querySelectorAll('[data-sale]').forEach((button) => {
       button.addEventListener('click', () => openSale(button.dataset.sale));
     });
+  }
+
+  function bubbleClass(progress) {
+    if (progress === 'done') return 'tp-done';
+    if (progress === 'draft') return 'tp-draft';
+    return 'tp-empty';
   }
 
   function statusLabel(status) {
@@ -144,6 +170,7 @@
   }
 
   async function openSale(saleId) {
+    state.jobsView = false;
     const panel = document.getElementById('jobsPanel');
     panel.innerHTML = '<p>Cargando planilla...</p>';
     const data = await api(`/api/v1/technician/diagnosis?saleId=${encodeURIComponent(saleId)}`);
@@ -163,10 +190,11 @@
     const sale = state.sale || {};
     panel.innerHTML = `
       <button type="button" id="backToJobs" class="tp-btn tp-btn-secondary" style="margin-bottom: 12px;">← Trabajos</button>
-      <h2 style="margin: 0 0 4px;">${escapeHtml(sale.plate || '')} · Remisión #${escapeHtml(sale.number || '-')}</h2>
+      <div class="tp-sheet">
+      <h2 style="margin: 0 0 4px;">${escapeHtml(sale.plate || '')}</h2>
       <p style="margin: 0 0 12px;">${escapeHtml(sale.customer || '')} ${escapeHtml(sale.vehicle || '')}</p>
       ${state.diagnosis?.reviewNote ? `<p class="tp-feedback error">La empresa devolvió la planilla: ${escapeHtml(state.diagnosis.reviewNote)}</p>` : ''}
-      <p style="font-size:.9rem;">Revisión general. Plantilla básica: a la vista, o como máximo una rueda o una bujía.</p>
+      <p style="font-size:.9rem;color:#64748b;">Revisión general. A la vista, o como máximo una rueda o una bujía.</p>
       <label class="tp-label">Kilometraje
         <input id="sheetMileage" class="tp-input" type="number" min="0" ${locked ? 'disabled' : ''} value="${state.diagnosis?.mileage ?? sale.mileage ?? ''}" />
       </label>
@@ -182,6 +210,12 @@
           <textarea class="tp-input tp-note" data-note="${section.id}" maxlength="500" ${locked ? 'disabled' : ''} placeholder="Nota de este apartado">${escapeHtml(current.note || '')}</textarea>
         </div>`;
       }).join('')}
+      <div class="tp-extra">
+        <strong>Anotaciones</strong>
+        <p style="margin:4px 0 0;font-size:.85rem;color:#64748b;">Algo que no entra en la lista.</p>
+        <textarea id="sheetGeneralNote" class="tp-input tp-extra-note" maxlength="1000" ${locked ? 'disabled' : ''} placeholder="Notas libres del vehículo">${escapeHtml(state.diagnosis?.generalNote || '')}</textarea>
+      </div>
+      </div>
       <div id="reportBox"></div>
       <div id="sheetFeedback" class="tp-feedback"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top: 12px;">
@@ -217,6 +251,7 @@
         body: JSON.stringify({
           saleId: state.sale.id,
           mileage: document.getElementById('sheetMileage')?.value,
+          generalNote: document.getElementById('sheetGeneralNote')?.value || '',
           sections: collectSections(),
           submit
         })
@@ -240,6 +275,7 @@
         body: JSON.stringify({
           saleId: state.sale.id,
           mileage: document.getElementById('sheetMileage')?.value,
+          generalNote: document.getElementById('sheetGeneralNote')?.value || '',
           sections: collectSections(),
           submit: false
         })
@@ -284,6 +320,7 @@
       <p>${escapeHtml(state.sale?.plate || '')} · ${escapeHtml(report.vehicleLine || '')}</p>
       ${(report.sections || []).map((section) => `<h2>${escapeHtml(section.title)} · ${escapeHtml(section.rating)}</h2><p>${escapeHtml(section.text || '')}</p>`).join('')}
       <h2>Resumen</h2><p>${escapeHtml(report.summary || '')}</p>
+      ${state.diagnosis?.generalNote ? `<h2>Anotaciones</h2><p>${escapeHtml(state.diagnosis.generalNote)}</p>` : ''}
       ${(report.recommendations || []).map((item) => `<p>• ${escapeHtml(item)}</p>`).join('')}
       <script>window.onload=function(){window.print()}<\/script></body></html>`;
     const win = window.open('', '_blank');
