@@ -1,22 +1,17 @@
-// Revisión general básica. Se reemplaza cuando la empresa entregue la planilla definitiva.
-// Nada de esto exige más que mirar, quitar una rueda o sacar una bujía.
 export const TECHNICIAN_CHECKLIST = [
-  { id: 'aceite', title: 'Aceite' },
-  { id: 'refrigerante', title: 'Refrigerante' },
+  { id: 'scanner', title: 'Scanner' },
+  { id: 'fluidos', title: 'Fluidos' },
   { id: 'frenos', title: 'Frenos' },
   { id: 'llantas', title: 'Llantas' },
   { id: 'luces', title: 'Luces' },
   { id: 'bateria', title: 'Batería' },
-  { id: 'direccion', title: 'Dirección' },
-  { id: 'suspension', title: 'Suspensión' },
-  { id: 'fugas', title: 'Fugas' },
+  { id: 'fuga', title: 'Fuga' },
   { id: 'escape', title: 'Escape' },
   { id: 'correas', title: 'Correas' },
-  { id: 'filtro_aire', title: 'Filtro de aire' },
-  { id: 'bujias', title: 'Bujías' },
   { id: 'embrague', title: 'Embrague' },
+  { id: 'sincronizacion', title: 'Sincronización' },
   { id: 'limpiabrisas', title: 'Limpiabrisas' },
-  { id: 'claxon', title: 'Claxon' }
+  { id: 'filtro_aire_acondicionado', title: 'Filtro aire acondicionado' }
 ];
 
 const RATINGS = new Set(['bien', 'regular', 'mal']);

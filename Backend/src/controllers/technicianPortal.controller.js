@@ -23,7 +23,7 @@ async function contextOf(req, res) {
   return ctx;
 }
 
-function publicDiagnosis(doc) {
+function publicDiagnosis(doc, options = {}) {
   if (!doc) return null;
   const row = typeof doc.toObject === 'function' ? doc.toObject() : doc;
   return {
@@ -35,7 +35,7 @@ function publicDiagnosis(doc) {
     sections: row.sections || [],
     generalNote: row.generalNote || '',
     status: row.status,
-    report: row.report?.generatedAt ? row.report : null,
+    report: options.omitReport ? null : (row.report?.generatedAt ? row.report : null),
     reviewNote: row.reviewNote || '',
     submittedAt: row.submittedAt || null,
     publishedAt: row.publishedAt || null,
@@ -49,7 +49,28 @@ async function pendingCount(companyId) {
 
 async function broadcastPending(companyId) {
   const pending = await pendingCount(companyId);
-  await publish(String(companyId), 'diagnosis.pending', { pending });
+  const id = String(companyId);
+  const ids = new Set([id]);
+  const keys = mongoose.Types.ObjectId.isValid(id) ? [id, new mongoose.Types.ObjectId(id)] : [id];
+  const related = await Company.find({
+    $or: [
+      { _id: { $in: keys } },
+      { sharedDatabaseId: { $in: keys } },
+      { 'sharedDatabaseConfig.sharedFrom.companyId': { $in: keys } },
+      { 'sharedDatabaseConfig.sharedWith.companyId': { $in: keys } }
+    ]
+  }).select('_id sharedDatabaseId sharedDatabaseConfig.sharedFrom.companyId sharedDatabaseConfig.sharedWith.companyId').lean();
+  for (const company of related) {
+    ids.add(String(company._id));
+    if (company.sharedDatabaseId) ids.add(String(company.sharedDatabaseId));
+    if (company.sharedDatabaseConfig?.sharedFrom?.companyId) {
+      ids.add(String(company.sharedDatabaseConfig.sharedFrom.companyId));
+    }
+    for (const share of company.sharedDatabaseConfig?.sharedWith || []) {
+      if (share?.companyId) ids.add(String(share.companyId));
+    }
+  }
+  await Promise.all([...ids].map((target) => publish(target, 'diagnosis.pending', { pending })));
   return pending;
 }
 
@@ -243,7 +264,7 @@ export const saveDiagnosis = async (req, res) => {
     }
   }
 
-  res.json({ diagnosis: publicDiagnosis(diagnosis) });
+  res.json({ diagnosis: publicDiagnosis(diagnosis, { omitReport: submit }) });
 };
 
 export const createReport = async (req, res) => {
@@ -340,11 +361,37 @@ export const technicianSettlementPdf = async (req, res) => {
 };
 
 export const listReviews = async (req, res) => {
-  const rows = await TechnicianDiagnosis.find({ companyId: req.companyId, status: { $in: ['submitted', 'published'] } })
+  const pageSize = 10;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const plate = String(req.query.plate || '').trim();
+  const filter = { companyId: req.companyId, status: { $in: ['submitted', 'published'] } };
+  if (plate) {
+    const safe = plate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.plate = { $regex: safe, $options: 'i' };
+  }
+  const total = await TechnicianDiagnosis.countDocuments(filter);
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const current = Math.min(page, pages);
+  const rows = await TechnicianDiagnosis.find(filter)
     .sort({ submittedAt: -1, updatedAt: -1 })
-    .limit(100)
+    .skip((current - 1) * pageSize)
+    .limit(pageSize)
+    .select('plate technicianName status mileage submittedAt publishedAt')
     .lean();
-  res.json({ diagnoses: rows.map(publicDiagnosis) });
+  res.json({
+    page: current,
+    pages,
+    total,
+    diagnoses: rows.map((row) => ({
+      id: row._id,
+      plate: row.plate || '',
+      technicianName: row.technicianName || '',
+      status: row.status,
+      mileage: row.mileage,
+      submittedAt: row.submittedAt || null,
+      publishedAt: row.publishedAt || null
+    }))
+  });
 };
 
 export const publishReview = async (req, res) => {
