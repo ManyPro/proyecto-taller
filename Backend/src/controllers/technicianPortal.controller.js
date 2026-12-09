@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import Sale from '../models/Sale.js';
+import Company from '../models/Company.js';
+import Notification from '../models/Notification.js';
 import PayrollSettlement from '../models/PayrollSettlement.js';
 import TechnicianDiagnosis from '../models/TechnicianDiagnosis.js';
 import { resolveTechnicianContext } from '../lib/technicianAccess.js';
@@ -8,6 +10,8 @@ import { generateTechnicianReport } from '../lib/technicianReport.js';
 import { findCurrentPayrollPeriod } from './payroll.controller.js';
 import { generateSettlementPdf } from './payroll.controller.js';
 import { DiagnosisProviderError } from '../lib/diagnosis/openaiClient.js';
+import { buildDiagnosisPdf } from '../lib/customerDiagnosisPdf.js';
+import { publish } from '../lib/live.js';
 import { logger } from '../lib/logger.js';
 
 async function contextOf(req, res) {
@@ -37,6 +41,59 @@ function publicDiagnosis(doc) {
     publishedAt: row.publishedAt || null,
     updatedAt: row.updatedAt || null
   };
+}
+
+async function pendingCount(companyId) {
+  return TechnicianDiagnosis.countDocuments({ companyId, status: 'submitted' });
+}
+
+async function broadcastPending(companyId) {
+  const pending = await pendingCount(companyId);
+  await publish(String(companyId), 'diagnosis.pending', { pending });
+  return pending;
+}
+
+async function notifyDiagnosisSubmitted(diagnosis) {
+  const notification = await Notification.create({
+    companyId: diagnosis.companyId,
+    type: 'diagnosis.submitted',
+    data: {
+      diagnosisId: String(diagnosis._id),
+      plate: diagnosis.plate || '',
+      technicianName: diagnosis.technicianName || '',
+      mileage: diagnosis.mileage ?? null
+    }
+  });
+  await publish(String(diagnosis.companyId), 'notification', {
+    id: String(notification._id),
+    type: notification.type,
+    data: notification.data,
+    createdAt: notification.createdAt
+  });
+  await broadcastPending(diagnosis.companyId);
+}
+
+function sendDiagnosisPdf(res, pdf, diagnosis) {
+  const plate = diagnosis.plate || 'vehiculo';
+  const km = Number.isFinite(Number(diagnosis.mileage)) ? `${Number(diagnosis.mileage)}km` : 'sin-km';
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="diagnostico-${plate}-${km}.pdf"`);
+  res.setHeader('Content-Length', pdf.length);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(pdf);
+}
+
+async function renderDiagnosisPdf(diagnosis, companyName) {
+  return buildDiagnosisPdf({
+    companyName,
+    plate: diagnosis.plate,
+    mileage: diagnosis.mileage,
+    publishedAt: diagnosis.publishedAt || diagnosis.submittedAt,
+    technicianName: diagnosis.technicianName,
+    report: diagnosis.report,
+    sections: diagnosis.sections,
+    generalNote: diagnosis.generalNote
+  });
 }
 
 export const technicianMe = async (req, res) => {
@@ -167,6 +224,13 @@ export const saveDiagnosis = async (req, res) => {
     diagnosis.status = 'draft';
   }
   await diagnosis.save();
+  if (submit) {
+    try {
+      await notifyDiagnosisSubmitted(diagnosis);
+    } catch (err) {
+      logger.error('diagnosis.notify.error', { error: err?.message });
+    }
+  }
 
   if (mileage != null) {
     sale.vehicle = sale.vehicle || {};
@@ -286,6 +350,9 @@ export const publishReview = async (req, res) => {
   diagnosis.status = 'published';
   diagnosis.publishedAt = new Date();
   await diagnosis.save();
+  try { await broadcastPending(diagnosis.companyId); } catch (err) {
+    logger.error('diagnosis.pending.error', { error: err?.message });
+  }
   res.json({ diagnosis: publicDiagnosis(diagnosis) });
 };
 
@@ -296,5 +363,42 @@ export const returnReview = async (req, res) => {
   diagnosis.submittedAt = null;
   diagnosis.reviewNote = String(req.body?.note || '').trim().slice(0, 500);
   await diagnosis.save();
+  try { await broadcastPending(diagnosis.companyId); } catch (err) {
+    logger.error('diagnosis.pending.error', { error: err?.message });
+  }
   res.json({ diagnosis: publicDiagnosis(diagnosis) });
+};
+
+export const pendingReviewCount = async (req, res) => {
+  const pending = await pendingCount(req.companyId);
+  res.json({ pending });
+};
+
+export const reviewDiagnosisPdf = async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'No hay reporte para este diagnóstico' });
+  const diagnosis = await TechnicianDiagnosis.findOne({
+    _id: req.params.id,
+    companyId: req.companyId,
+    status: { $in: ['submitted', 'published'] },
+    'report.generatedAt': { $ne: null }
+  }).lean();
+  if (!diagnosis?.report) return res.status(404).json({ error: 'No hay reporte para este diagnóstico' });
+  const company = await Company.findById(req.companyId).select('name').lean();
+  const pdf = await renderDiagnosisPdf(diagnosis, company?.name || '');
+  sendDiagnosisPdf(res, pdf, diagnosis);
+};
+
+export const technicianDiagnosisPdf = async (req, res) => {
+  const ctx = await contextOf(req, res);
+  if (!ctx) return;
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'No hay reporte para este diagnóstico' });
+  const diagnosis = await TechnicianDiagnosis.findOne({
+    _id: req.params.id,
+    companyId: ctx.dataCompanyId,
+    technicianName: ctx.technicianName,
+    'report.generatedAt': { $ne: null }
+  }).lean();
+  if (!diagnosis?.report) return res.status(404).json({ error: 'No hay reporte para este diagnóstico' });
+  const pdf = await renderDiagnosisPdf(diagnosis, ctx.sessionCompany?.name || '');
+  sendDiagnosisPdf(res, pdf, diagnosis);
 };

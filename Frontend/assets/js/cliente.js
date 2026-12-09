@@ -362,116 +362,15 @@ function renderVehicleInfo(vehicle, plate) {
   // Obtener kilometraje con prioridad: schedule > vehicle > guardado
   const currentMileage = vehicle?.currentMileage || vehicle?.mileage || null;
 
-  const infoCards = [
-    {
-      icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>`,
-      label: 'Placa',
-      value: plateValue,
-      color: 'blue',
-      editable: false,
-      bgColorClass: 'bg-blue-600/20',
-      textColorClass: 'text-blue-400'
-    },
-    {
-      icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>`,
-      label: 'Marca',
-      value: vehicle?.brand || '-',
-      color: 'purple',
-      editable: false,
-      bgColorClass: 'bg-purple-600/20',
-      textColorClass: 'text-purple-400'
-    },
-    {
-      icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`,
-      label: 'Línea',
-      value: vehicle?.line || '-',
-      color: 'green',
-      editable: false,
-      bgColorClass: 'bg-green-600/20',
-      textColorClass: 'text-green-400'
-    },
-    {
-      icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>`,
-      label: 'Último km',
-      value: currentMileage ? formatNumber(currentMileage) + ' km' : 'Sin registro',
-      color: 'yellow',
-      editable: false,
-      bgColorClass: 'bg-yellow-600/20',
-      textColorClass: 'text-yellow-400',
-      borderColorClass: 'border-yellow-500/50',
-      borderFocusClass: 'focus:border-yellow-500',
-      buttonBgClass: 'bg-yellow-600',
-      buttonHoverClass: 'hover:bg-yellow-700'
-    }
+  const facts = [
+    ['Placa', plateValue],
+    ['Marca', vehicle?.brand || '-'],
+    ['Línea', vehicle?.line || '-'],
+    ['Último km', currentMileage ? formatNumber(currentMileage) + ' km' : 'Sin registro']
   ];
-
-  container.innerHTML = infoCards.map(card => `
-    <div class="bg-slate-900/50 rounded-lg p-4 border border-slate-700/50 hover:border-slate-600 transition-all service-card">
-      <div class="flex items-center gap-3 mb-2">
-        <div class="p-2 ${card.bgColorClass} rounded-lg">
-          ${card.icon}
-        </div>
-        <p class="text-xs text-slate-400 uppercase tracking-wide">${card.label}</p>
-      </div>
-      ${card.editable ? `
-        <div class="flex items-center gap-3">
-          <div class="flex-1 relative">
-            <input
-              type="number"
-              id="currentMileageInput"
-              value="${card.value || ''}"
-              placeholder="Ingresar km"
-              class="w-full text-2xl font-bold text-white bg-slate-800/50 border-2 ${card.borderColorClass} ${card.borderFocusClass} focus:outline-none focus:ring-2 focus:ring-yellow-500/50 rounded-lg px-4 py-3 transition-all"
-              min="0"
-              step="1"
-            />
-          </div>
-          <span class="text-xl font-bold text-white whitespace-nowrap">km</span>
-          <button
-            id="updateMileageBtn"
-            class="px-4 py-3 ${card.buttonBgClass} ${card.buttonHoverClass} text-white font-semibold rounded-lg transition-all shadow-lg hover:shadow-xl flex items-center justify-center min-w-[48px]"
-            title="Actualizar kilometraje"
-          >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-            </svg>
-          </button>
-        </div>
-        <p class="text-xs text-slate-400 mt-2 flex items-center gap-1">
-          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-          </svg>
-          Actualiza para calcular servicios próximos
-        </p>
-      ` : `
-        <p class="text-xl font-bold text-white">${escapeHtml(String(card.value))}</p>
-      `}
-    </div>
+  container.innerHTML = facts.map(([label, value]) => `
+    <div class="cp-fact"><span>${label}</span><strong>${escapeHtml(String(value))}</strong></div>
   `).join('');
-
-  // Event listener para actualizar kilometraje
-  const updateBtn = document.getElementById('updateMileageBtn');
-  const mileageInput = document.getElementById('currentMileageInput');
-  
-  if (updateBtn && mileageInput) {
-    updateBtn.addEventListener('click', async () => {
-      const newMileage = Number(mileageInput.value);
-      if (!newMileage || newMileage < 0) {
-        showError('Por favor ingresa un kilometraje válido');
-        return;
-      }
-      await updateMileage(newMileage);
-    });
-    
-    mileageInput.addEventListener('keypress', async (e) => {
-      if (e.key === 'Enter') {
-        const newMileage = Number(mileageInput.value);
-        if (newMileage && newMileage >= 0) {
-          await updateMileage(newMileage);
-        }
-      }
-    });
-  }
 }
 
 // Renderizar historial de servicios
@@ -496,67 +395,23 @@ function renderServicesHistory(servicesHistory) {
   if (noServices) noServices.classList.add('hidden');
 
   container.innerHTML = servicesHistory.map(sale => {
-    const servicesList = sale.services.map(service => 
-      `<li class="flex justify-between items-center py-2.5 px-3 bg-slate-900/30 rounded-lg hover:bg-slate-900/50 transition-colors">
-        <span class="text-white font-medium flex items-center gap-2">
-          <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-          </svg>
-          ${escapeHtml(service.name)}
-        </span>
-        ${service.total == null ? '' : `<span class="text-blue-400 font-semibold">${formatCurrency(service.total)}</span>`}
-      </li>`
-    ).join('');
-
-    return `
-      <div class="bg-gradient-to-br from-slate-900/70 to-slate-800/70 rounded-xl p-5 border border-slate-700/50 hover:border-slate-600 transition-all service-card">
-        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 mb-4">
-          <div class="flex-1">
-            <div class="flex items-center gap-2 mb-2">
-              <div class="p-1.5 bg-blue-600/20 rounded-lg">
-                <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-                </svg>
-              </div>
-              <h4 class="text-lg font-bold text-white">Remisión #${escapeHtml(String(sale.saleNumber || 'N/A'))}</h4>
-            </div>
-            <div class="flex items-center gap-2 text-sm text-slate-400">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-              </svg>
-              ${formatDate(sale.date)}
-            </div>
-            ${sale.technician ? `
-              <div class="flex items-center gap-2 text-sm text-slate-400 mt-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
-                </svg>
-                Técnico: ${escapeHtml(sale.technician)}
-              </div>
-            ` : ''}
-          </div>
-          <div class="text-right sm:text-left sm:ml-auto">
-            ${sale.total == null ? '' : `
-              <p class="text-xs text-slate-400 mb-1">Total</p>
-              <p class="text-2xl font-bold text-white">${formatCurrency(sale.total)}</p>
-            `}
-            ${sale.mileage ? `
-              <div class="flex items-center justify-end gap-1 mt-2 text-sm text-slate-400">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                </svg>
-                ${formatNumber(sale.mileage)} km
-              </div>
-            ` : ''}
-          </div>
-        </div>
-        <div class="border-t border-slate-700/50 pt-4">
-          <p class="text-xs text-slate-400 mb-2 font-semibold uppercase tracking-wide">Servicios Realizados</p>
-          <ul class="space-y-2">
-            ${servicesList}
-          </ul>
-        </div>
+    const servicesList = (sale.services || []).map(service => `
+      <div class="cp-line">
+        <span>${escapeHtml(service.name)}</span>
+        ${service.total == null ? '' : `<strong>${formatCurrency(service.total)}</strong>`}
       </div>
+    `).join('');
+    return `
+      <article class="cp-row">
+        <div class="cp-row-head">
+          <div>
+            <strong>Visita ${formatDate(sale.date)}</strong>
+            <p class="cp-muted">${sale.mileage ? formatNumber(sale.mileage) + ' km' : 'Sin km'}${sale.technician ? ' · ' + escapeHtml(sale.technician) : ''}</p>
+          </div>
+          ${sale.total == null ? '' : `<strong>${formatCurrency(sale.total)}</strong>`}
+        </div>
+        <div class="cp-lines">${servicesList}</div>
+      </article>
     `;
   }).join('');
 }
@@ -1064,6 +919,7 @@ async function handleLogin(e) {
     
     if (loginSection) loginSection.classList.add('hidden');
     if (contentSection) contentSection.classList.remove('hidden');
+    document.getElementById('logoutBtn')?.classList.remove('hidden');
 
     // Renderizar información del vehículo (incluyendo placa)
     renderVehicleInfo(state.customer.vehicle, state.plate);
@@ -1172,6 +1028,7 @@ async function restoreCustomerSession() {
     state.portal = saved.portal || {};
     document.getElementById('loginSection')?.classList.add('hidden');
     document.getElementById('contentSection')?.classList.remove('hidden');
+    document.getElementById('logoutBtn')?.classList.remove('hidden');
     renderVehicleInfo(state.customer.vehicle || {}, state.plate);
     applyPortalTabs();
     showCustomerTab('services');
@@ -1205,16 +1062,9 @@ function showCustomerTab(name) {
   const servicesTab = document.getElementById('servicesTab');
   const diagnosticsTab = document.getElementById('diagnosticsTab');
   const showDiagnostics = name === 'diagnostics' && state.portal?.showDiagnostics !== false;
-  [servicesBtn, diagnosticsBtn].forEach((btn) => {
-    if (!btn) return;
-    btn.classList.remove('text-slate-300', 'bg-blue-600');
-    btn.classList.add('text-slate-400');
-  });
+  [servicesBtn, diagnosticsBtn].forEach((btn) => btn?.classList.remove('cp-on'));
   const active = showDiagnostics ? diagnosticsBtn : servicesBtn;
-  if (active) {
-    active.classList.add('text-slate-300', 'bg-blue-600');
-    active.classList.remove('text-slate-400');
-  }
+  active?.classList.add('cp-on');
   if (servicesTab) servicesTab.classList.toggle('hidden', showDiagnostics);
   if (diagnosticsTab) diagnosticsTab.classList.toggle('hidden', !showDiagnostics);
 }
@@ -1241,14 +1091,7 @@ async function loadDiagnostics() {
       return;
     }
     if (empty) empty.classList.add('hidden');
-    list.innerHTML = state.diagnostics.map((sheet) => `
-      <article class="bg-slate-900/50 border border-slate-700/50 rounded-lg p-4">
-        <p class="text-lg font-bold text-white">${sheet.mileage != null ? formatNumber(sheet.mileage) + ' km' : 'Sin km'}</p>
-        <p class="text-sm text-slate-300 mt-1">${escapeHtml(sheet.headline || 'Diagnóstico')}</p>
-        <p class="text-xs text-slate-400 mt-1">${sheet.publishedAt ? formatDate(sheet.publishedAt) : ''}</p>
-        <button type="button" data-download="${escapeHtml(sheet.id)}" data-km="${sheet.mileage ?? ''}" class="mt-3 w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg">Descargar PDF</button>
-      </article>
-    `).join('');
+    list.innerHTML = state.diagnostics.map((sheet) => renderDiagnosisSheet(sheet)).join('');
     list.querySelectorAll('[data-download]').forEach((button) => {
       button.addEventListener('click', () => downloadDiagnosis(button.getAttribute('data-download'), button.getAttribute('data-km')));
     });
@@ -1256,6 +1099,70 @@ async function loadDiagnostics() {
     list.innerHTML = `<p class="text-red-300 text-sm">${escapeHtml(error.message || 'Error al cargar las hojas')}</p>`;
     if (empty) empty.classList.add('hidden');
   }
+}
+
+function ratingTone(rating) {
+  const value = String(rating || '').toLowerCase();
+  if (value.startsWith('mal')) return { bg: '#fee2e2', fg: '#991b1b' };
+  if (value.startsWith('reg')) return { bg: '#ffedd5', fg: '#9a3412' };
+  if (value.startsWith('bien')) return { bg: '#dcfce7', fg: '#166534' };
+  return { bg: '#f1f5f9', fg: '#334155' };
+}
+
+function pieBackground(score) {
+  const total = Number(score?.total) || 0;
+  if (!total) return '#e2e8f0';
+  const bien = (Number(score.bien) / total) * 100;
+  const regular = (Number(score.regular) / total) * 100;
+  const mal = (Number(score.mal) / total) * 100;
+  const regularEnd = bien + regular;
+  return `conic-gradient(#15803d 0 ${bien}%, #d97706 ${bien}% ${regularEnd}%, #dc2626 ${regularEnd}% ${regularEnd + mal}%)`;
+}
+
+function renderDiagnosisSheet(sheet) {
+  const score = sheet.score || {};
+  const sections = (sheet.sections || []).map((section) => {
+    const tone = ratingTone(section.rating);
+    return `
+      <div class="cp-sec">
+        <div class="cp-row-head">
+          <strong>${escapeHtml(section.title || 'Apartado')}</strong>
+          <span class="cp-pill" style="background:${tone.bg};color:${tone.fg}">${escapeHtml(section.rating || 'Sin marca')}</span>
+        </div>
+        <p style="margin:8px 0 0;">${escapeHtml(section.text || 'Sin comentario adicional.')}</p>
+        ${section.note ? `<p class="cp-note">Nota del técnico: “${escapeHtml(section.note)}”</p>` : ''}
+      </div>
+    `;
+  }).join('');
+  const recommendations = (sheet.recommendations || []).filter(Boolean);
+  return `
+    <article class="cp-report">
+      <div class="cp-report-top">
+        <div>
+          <div class="cp-pie" style="background:${pieBackground(score)}"><span>${score.total ? `${score.score}%` : '—'}</span></div>
+          <ul class="cp-legend">
+            <li><i style="background:#15803d"></i> Bien ${score.bien || 0} · ${score.bienPct || 0}%</li>
+            <li><i style="background:#d97706"></i> Regular ${score.regular || 0} · ${score.regularPct || 0}%</li>
+            <li><i style="background:#dc2626"></i> Mal ${score.mal || 0} · ${score.malPct || 0}%</li>
+          </ul>
+        </div>
+        <div>
+          <div class="cp-row-head">
+            <div>
+              <strong>${escapeHtml(sheet.headline || 'Diagnóstico')}</strong>
+              <p class="cp-muted">${sheet.mileage != null ? formatNumber(sheet.mileage) + ' km' : 'Sin km'}${sheet.vehicleLine ? ' · ' + escapeHtml(sheet.vehicleLine) : ''}${sheet.publishedAt ? ' · ' + formatDate(sheet.publishedAt) : ''}${sheet.technicianName ? ' · ' + escapeHtml(sheet.technicianName) : ''}</p>
+            </div>
+            <button type="button" data-download="${escapeHtml(sheet.id)}" data-km="${sheet.mileage ?? ''}" class="cp-submit" style="width:auto;padding:8px 14px;">PDF</button>
+          </div>
+          <p style="margin:10px 0 0;"><strong>${escapeHtml(score.label || '')}</strong></p>
+          <p style="margin:6px 0 0;">${escapeHtml(sheet.summary || '')}</p>
+        </div>
+      </div>
+      ${sections}
+      ${sheet.generalNote ? `<div class="cp-sec"><strong>Anotaciones</strong><p class="cp-note">${escapeHtml(sheet.generalNote)}</p></div>` : ''}
+      ${recommendations.length ? `<div class="cp-sec"><strong>Qué conviene hacer</strong><ol class="cp-recs">${recommendations.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ol></div>` : ''}
+    </article>
+  `;
 }
 
 async function downloadDiagnosis(id, mileage) {
@@ -1302,6 +1209,7 @@ function handleLogout() {
   
   if (loginSection) loginSection.classList.remove('hidden');
   if (contentSection) contentSection.classList.add('hidden');
+  document.getElementById('logoutBtn')?.classList.add('hidden');
 
   // Limpiar formulario
   const form = document.getElementById('loginForm');

@@ -943,6 +943,11 @@ if(typeof window !== 'undefined' && window.addEventListener) {
           const action = d?.purchaseLabel ? ` - Pedir mas en (${d.purchaseLabel})` : ' - Pedir mas';
           return { icon:'🚨', title:'STOCK MUY BAJO', body: baseText + action, meta: ago, urgent: true };
         }
+        case /^diagnosis\.submitted$/.test(t):{
+          const plate = d?.plate || 'Sin placa';
+          const tech = d?.technicianName ? ` · ${d.technicianName}` : '';
+          return { icon:'📋', title:'Diagnóstico por revisar', body:`${plate}${tech}. El técnico ya envió el reporte.`, meta: ago, href:'clientes.html#diagnosticos' };
+        }
         case /^payment\.received$/.test(t):{
           const amount = d?.amountLabel || (d?.amount ? `$${d.amount}` : '');
           const channel = d?.channel ? ` por ${d.channel}` : '';
@@ -1024,6 +1029,13 @@ if(typeof window !== 'undefined' && window.addEventListener) {
           </div>
         </div>`;
       div.querySelector('[data-read]').onclick = () => markRead(n._id, div);
+      if (info.href) {
+        div.style.cursor = 'pointer';
+        div.addEventListener('click', (ev) => {
+          if (ev.target.closest('[data-read]')) return;
+          window.location.href = info.href;
+        });
+      }
       ul.appendChild(div);
     });
     if (!list.length) {
@@ -1113,7 +1125,29 @@ if(typeof window !== 'undefined' && window.addEventListener) {
     }catch{}
   }
   function togglePanel(){ ensurePanel(); panel.style.display = panel.style.display==='none'? 'block':'none'; if(panel.style.display==='block'){ fetchNotifications(); refreshGmailStatus(); } }
-  function startPolling(){ if(polling) return; polling = setInterval(fetchNotifications, 30000); fetchNotifications(); }
+  function paintDiagnosisBadge(count){
+    const total = Number(count) || 0;
+    document.querySelectorAll('button[data-tab="clientes"]').forEach((btn) => {
+      let badge = btn.querySelector('.dx-pending');
+      if(!badge){
+        badge = document.createElement('span');
+        badge.className = 'dx-pending';
+        badge.style.cssText = 'display:none;margin-left:6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center;';
+        btn.appendChild(badge);
+      }
+      badge.textContent = String(total);
+      badge.style.display = total > 0 ? 'inline-block' : 'none';
+    });
+  }
+  async function fetchPendingDiagnoses(){
+    try{
+      const res = await fetch((API.base||'') + '/api/v1/technician-reviews/pending', { headers: authHeader() });
+      if(!res.ok) return;
+      const data = await res.json();
+      paintDiagnosisBadge(Number(data.pending) || 0);
+    }catch(e){ /* silent */ }
+  }
+  function startPolling(){ if(polling) return; polling = setInterval(() => { fetchNotifications(); fetchPendingDiagnoses(); }, 30000); fetchNotifications(); fetchPendingDiagnoses(); }
   
   // Conectar SSE para recibir notificaciones en tiempo real
   let notificationSSE = null;
@@ -1160,6 +1194,15 @@ if(typeof window !== 'undefined' && window.addEventListener) {
           fetchNotifications();
         }catch(err){
           console.warn('Error parsing notification SSE:', err);
+        }
+      });
+
+      notificationSSE.addEventListener('diagnosis.pending', (e) => {
+        try{
+          const data = JSON.parse(e.data);
+          paintDiagnosisBadge(Number(data.pending) || 0);
+        }catch(err){
+          console.warn('Error parsing diagnosis SSE:', err);
         }
       });
       

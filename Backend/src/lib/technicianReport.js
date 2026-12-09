@@ -32,13 +32,16 @@ const REPORT_FORMAT = {
   }
 };
 
-const INSTRUCTIONS = `Eres el redactor de informes de un taller automotor.
-Escribe en español, con el mismo orden y el mismo tono en todos los informes.
-Usa únicamente los datos del JSON que recibes. No inventes fallas, medidas, repuestos, causas ni trabajos que no estén escritos.
-Si un apartado no tiene nota, limita el texto a la calificación dada.
+const INSTRUCTIONS = `Eres el redactor del informe que va a leer el dueño del vehículo.
+Escribe en español, claro y concreto, con el mismo orden en todos los informes.
+Usa únicamente los datos del JSON. No inventes fallas, medidas, repuestos, causas ni trabajos que no estén escritos.
+No calcules porcentajes.
+Cada apartado conserva la calificación tal como llega.
+Si el apartado tiene nota, la primera frase debe incluir esa nota casi textual, entre comillas, y las siguientes una o dos frases dicen qué implica para el uso del vehículo. No omitas ni suavices la nota.
+Si el apartado no tiene nota, escribe una sola frase con la calificación y nada más.
+El resumen recorre primero lo marcado Mal, después lo Regular y al final la nota general. Menciona cada nota, no un estado genérico.
 Si llega una nota general, incorpórala al resumen. No la conviertas en una falla nueva.
-No cambies la calificación.
-Las recomendaciones solo pueden repetir, en forma de acción, lo que quedó en Regular o Mal.
+Las recomendaciones son acciones concretas sacadas solo de lo marcado Regular o Mal y de sus notas. Si no hay nada en Regular o Mal, deja la lista vacía.
 No uses markdown.`;
 
 function extractOutputText(response) {
@@ -103,9 +106,9 @@ export async function generateTechnicianReport(payload) {
     sections: parsed.sections.map((section) => ({
       title: String(section.title || '').slice(0, 80),
       rating: String(section.rating || '').slice(0, 20),
-      text: String(section.text || '').slice(0, 800)
+      text: String(section.text || '').slice(0, 1400)
     })),
-    summary: String(parsed.summary || '').slice(0, 800),
+    summary: String(parsed.summary || '').slice(0, 1600),
     recommendations: (Array.isArray(parsed.recommendations) ? parsed.recommendations : [])
       .map((item) => String(item || '').trim())
       .filter(Boolean)

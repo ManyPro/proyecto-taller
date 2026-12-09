@@ -38,6 +38,9 @@
     .tp-rates input { margin-right: 4px; }
     .tp-note, .tp-extra-note { width: 100%; margin-top: 8px; border-radius: 14px; }
     .tp-extra { margin-top: 18px; padding-top: 8px; }
+    .tp-actions { display: flex; gap: 8px; align-items: center; }
+    .tp-labor-row { border-bottom: 1px solid #cbd5e1; padding: 14px 2px; }
+    .tp-labor-row:last-child { border-bottom: 0; }
     .tp-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .85rem; margin: 0 0 12px; color: #475569; }
     .tp-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 999px; margin-right: 4px; }
   </style>
@@ -49,7 +52,10 @@
         <h1 id="techHello" style="margin: 0; font-size: 1.4rem;">Técnico</h1>
         <p id="techCompany" class="tp-login-subtitle" style="margin: 4px 0 0;"></p>
       </div>
-      <button id="techLogout" type="button" class="tp-btn tp-btn-secondary">Salir</button>
+      <div class="tp-actions">
+        <button id="techBack" type="button" class="tp-btn tp-btn-secondary hidden">Volver</button>
+        <button id="techLogout" type="button" class="tp-btn tp-btn-secondary">Salir</button>
+      </div>
     </div>
     <div class="tp-tabs">
       <button type="button" id="tabJobs" class="tp-btn tp-btn-primary">Trabajos</button>
@@ -58,6 +64,6 @@
     <div id="jobsPanel"></div>
     <div id="laborPanel" class="hidden"></div>
   </div>
-  <script src="./assets/js/tecnico-portal.js?v=20261209v3"></script>
+  <script src="./assets/js/tecnico-portal.js?v=20261209v5"></script>
 </body>
 </html>

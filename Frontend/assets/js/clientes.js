@@ -42,6 +42,8 @@
 
     setupTabs();
     setupEvents();
+    watchPending();
+    if (location.hash === '#diagnosticos') document.getElementById('tabDiagnosticos')?.click();
     await loadCustomers({ reset: true });
   }
 
@@ -133,8 +135,10 @@
       loadDiagnoses();
     });
     document.getElementById('diagnosesList')?.addEventListener('click', (e) => {
+      const pdf = e.target.closest('[data-pdf]');
       const publish = e.target.closest('[data-publish]');
       const sendBack = e.target.closest('[data-return]');
+      if (pdf) openReviewPdf(pdf.dataset.pdf);
       if (publish) reviewDiagnosis(publish.dataset.publish, 'publish');
       if (sendBack) {
         const note = window.prompt('Nota para el técnico', '') || '';
@@ -492,10 +496,11 @@
               <p class="text-sm text-slate-400">${escapeHtml(row.technicianName || '')} · ${row.status === 'published' ? 'Publicado' : 'Pendiente de revisión'}</p>
             </div>
             ${report ? `<p class="text-white font-semibold">${escapeHtml(report.headline || '')}</p><p class="text-sm text-slate-300 mb-2">${escapeHtml(report.summary || '')}</p>${sections}` : '<p class="text-sm text-slate-400">Sin reporte.</p>'}
-            ${pending ? `<div class="flex gap-2 mt-3">
-              <button type="button" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold" data-publish="${row.id}">Publicar</button>
-              <button type="button" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm font-semibold" data-return="${row.id}">Devolver</button>
-            </div>` : ''}
+            <div class="flex gap-2 mt-3">
+              <button type="button" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm font-semibold" data-pdf="${row.id}">PDF</button>
+              ${pending ? `<button type="button" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold" data-publish="${row.id}">Publicar</button>
+              <button type="button" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm font-semibold" data-return="${row.id}">Devolver</button>` : ''}
+            </div>
           </article>
         `;
       }).join('');
@@ -503,6 +508,53 @@
       list.innerHTML = '';
       showError('diagnosesError', error.message || 'Error al cargar diagnósticos');
     }
+  }
+
+  function paintPending(count) {
+    const badge = document.getElementById('dxPendingBadge');
+    if (!badge) return;
+    const total = Number(count) || 0;
+    badge.textContent = String(total);
+    badge.hidden = total < 1;
+  }
+
+  async function openReviewPdf(id) {
+    try {
+      const token = getAPI().token?.get?.() || '';
+      const base = getAPI().base || '';
+      const response = await fetch(`${base}/api/v1/technician-reviews/${encodeURIComponent(id)}/pdf`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (!response.ok) throw new Error('No se pudo abrir el PDF');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      showError('diagnosesError', error.message || 'No se pudo abrir el PDF');
+    }
+  }
+
+  function watchPending() {
+    getAPI().get('/api/v1/technician-reviews/pending')
+      .then((data) => paintPending(data?.pending))
+      .catch(() => {});
+    const token = getAPI().token?.get?.() || '';
+    if (!token || watchPending.stream) return;
+    let base = getAPI().base || window.location.origin;
+    if (!String(base).startsWith('http')) base = window.location.origin;
+    const url = new URL('/api/v1/sales/stream', base);
+    url.searchParams.set('token', token);
+    const stream = new EventSource(url.toString());
+    watchPending.stream = stream;
+    stream.addEventListener('diagnosis.pending', (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        paintPending(data.pending);
+        const panel = document.getElementById('diagnosticosTab');
+        if (panel && !panel.classList.contains('hidden')) loadDiagnoses();
+      } catch { /* el conteo se vuelve a pedir al abrir la pestaña */ }
+    });
   }
 
   async function reviewDiagnosis(id, action, note) {

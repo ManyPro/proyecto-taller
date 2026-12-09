@@ -8,7 +8,8 @@ import {
   saveDiagnosis,
   createReport,
   technicianLabor,
-  technicianSettlementPdf
+  technicianSettlementPdf,
+  technicianDiagnosisPdf
 } from '../controllers/technicianPortal.controller.js';
 
 const router = Router();
@@ -22,5 +23,6 @@ router.put('/diagnosis', saveDiagnosis);
 router.post('/diagnosis/:id/report', createReport);
 router.get('/labor', technicianLabor);
 router.get('/settlements/:id/pdf', technicianSettlementPdf);
+router.get('/diagnosis/:id/pdf', technicianDiagnosisPdf);
 
 export default router;
