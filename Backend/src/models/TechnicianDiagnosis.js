@@ -20,6 +20,7 @@ const TechnicianDiagnosisSchema = new mongoose.Schema({
   technicianName: { type: String, default: '', uppercase: true, trim: true },
   mileage: { type: Number, default: null },
   sections: { type: [SectionSchema], default: [] },
+  generalNote: { type: String, default: '' },
   status: { type: String, enum: ['draft', 'submitted', 'published'], default: 'draft', index: true },
   report: {
     headline: { type: String, default: '' },

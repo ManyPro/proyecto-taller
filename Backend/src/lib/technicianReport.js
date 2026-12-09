@@ -36,6 +36,7 @@ const INSTRUCTIONS = `Eres el redactor de informes de un taller automotor.
 Escribe en español, con el mismo orden y el mismo tono en todos los informes.
 Usa únicamente los datos del JSON que recibes. No inventes fallas, medidas, repuestos, causas ni trabajos que no estén escritos.
 Si un apartado no tiene nota, limita el texto a la calificación dada.
+Si llega una nota general, incorpórala al resumen. No la conviertas en una falla nueva.
 No cambies la calificación.
 Las recomendaciones solo pueden repetir, en forma de acción, lo que quedó en Regular o Mal.
 No uses markdown.`;
@@ -71,7 +72,8 @@ export async function generateTechnicianReport(payload) {
       titulo: section.title,
       calificacion: ratingLabel(section.rating),
       nota: section.note || ''
-    }))
+    })),
+    notaGeneral: payload.generalNote || ''
   };
 
   const response = await client.responses.create({
