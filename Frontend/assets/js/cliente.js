@@ -1124,28 +1124,37 @@ function wordCount(text) {
 }
 
 function clientSummary(sheet) {
+  const bien = (sheet.sections || [])
+    .filter((section) => String(section.rating || '').toLowerCase().startsWith('bien') && String(section.title || '').trim())
+    .map((section) => String(section.title).trim());
+  const fine = bien.length ? `Quedaron bien ${bien.join(', ')}.` : '';
   const stored = String(sheet.summary || '').replace(/\s+/g, ' ').trim();
-  if (stored && !/^(mal|regular)\s*:/i.test(stored) && wordCount(stored) <= 70) return stored;
-  const mal = [];
-  const watch = [];
-  for (const section of sheet.sections || []) {
-    const rating = String(section.rating || '').toLowerCase();
-    const title = String(section.title || '').trim();
-    const note = String(section.note || '').trim();
-    if (!title) continue;
-    if (rating.startsWith('mal')) mal.push({ title, note });
-    else if (rating.startsWith('reg')) watch.push({ title, note });
-  }
-  const noted = mal.filter((item) => item.note).slice(0, 2);
-  const sentences = [];
-  if (mal.length > 3) sentences.push('El estado general requiere intervención antes de seguir usando el vehículo.');
-  else if (mal.length) sentences.push(`El estado general requiere intervenir ${mal.map((item) => item.title).join(', ')}.`);
-  else if (watch.length) sentences.push('El estado general tiene observaciones y no hay puntos en mal.');
-  else return String(sheet.generalNote || '').trim() || 'El estado general es bueno. No hay trabajos urgentes.';
-  for (const item of noted) sentences.push(`En ${item.title} hay que actuar porque el técnico anotó: ${item.note}`);
-  if (watch[0]?.note) sentences.push(`También ${watch[0].title}, que está regular: ${watch[0].note}`);
-  if (sheet.generalNote) sentences.push(String(sheet.generalNote).trim());
-  return sentences.join(' ');
+  const compose = () => {
+    const mal = [];
+    const watch = [];
+    for (const section of sheet.sections || []) {
+      const rating = String(section.rating || '').toLowerCase();
+      const title = String(section.title || '').trim();
+      const note = String(section.note || '').trim();
+      if (!title) continue;
+      if (rating.startsWith('mal')) mal.push({ title, note });
+      else if (rating.startsWith('reg')) watch.push({ title, note });
+    }
+    const noted = mal.filter((item) => item.note).slice(0, 2);
+    const sentences = [];
+    if (mal.length > 3) sentences.push('El estado general requiere intervención antes de seguir usando el vehículo.');
+    else if (mal.length) sentences.push(`El estado general requiere intervenir ${mal.map((item) => item.title).join(', ')}.`);
+    else if (watch.length) sentences.push('El estado general tiene observaciones y no hay puntos en mal.');
+    else if (!fine) return String(sheet.generalNote || '').trim() || 'El estado general es bueno. No hay trabajos urgentes.';
+    else sentences.push('El estado general es bueno.');
+    for (const item of noted) sentences.push(`En ${item.title} hay que actuar porque el técnico anotó: ${item.note}`);
+    if (watch[0]?.note) sentences.push(`También ${watch[0].title}, que está regular: ${watch[0].note}`);
+    if (sheet.generalNote) sentences.push(String(sheet.generalNote).trim());
+    return sentences.join(' ');
+  };
+  const base = stored && !/^(mal|regular)\s*:/i.test(stored) && wordCount(stored) <= 70 ? stored : compose();
+  if (!fine || /quedaron bien/i.test(base)) return base;
+  return `${base} ${fine}`.trim();
 }
 
 function renderDiagnosisSheet(sheet) {

@@ -8,9 +8,9 @@ const AMBER = '#d97706';
 const RED = '#dc2626';
 const cm = (value) => (value * 72) / 2.54;
 const PAGE_W = 612;
-const PAGE_H = 396;
-const MARGIN = cm(0.85);
-const BOTTOM = PAGE_H - cm(0.5);
+const PAGE_H = 792;
+const MARGIN = cm(1.2);
+const BOTTOM = PAGE_H - cm(1.2);
 
 function clean(value) {
   return String(value || '').replace(/\s+/g, ' ').trim();
@@ -73,6 +73,19 @@ function joinNames(names) {
   return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
 }
 
+function withFine(text, sections) {
+  const names = [];
+  for (const section of sections || []) {
+    const title = clean(section.title);
+    if (title && clean(section.rating).toLowerCase().startsWith('bien')) names.push(title);
+  }
+  if (!names.length) return limitWords(text, 60);
+  const fine = `Quedaron bien ${joinNames(names)}.`;
+  if (/quedaron bien/i.test(text)) return limitWords(text, 60);
+  const room = Math.max(12, 60 - wordList(fine).length);
+  return limitWords(`${limitWords(text, room)} ${fine}`.trim(), 60);
+}
+
 function storedSummary(text) {
   const value = clean(text);
   if (!value) return '';
@@ -92,12 +105,20 @@ function actionSummary(sections, generalNote) {
     if (rating.startsWith('mal')) mal.push({ title, note });
     else if (rating.startsWith('reg')) watch.push({ title, note });
   }
+  const bien = [];
+  for (const section of sections || []) {
+    const rating = clean(section.rating).toLowerCase();
+    const title = clean(section.title);
+    if (title && rating.startsWith('bien')) bien.push(title);
+  }
+  const fine = bien.length ? `Quedaron bien ${joinNames(bien)}.` : '';
   const sentences = [];
   const malNotes = mal.filter((item) => item.note);
   const watchNotes = watch.filter((item) => item.note);
   if (!mal.length && !watch.length) {
     const note = clean(generalNote);
-    return limitWords(note ? `El estado general es bueno. ${note}` : 'El estado general es bueno. No hay trabajos urgentes.', 60);
+    const lead = fine ? `El estado general es bueno. ${fine}` : 'El estado general es bueno. No hay trabajos urgentes.';
+    return limitWords(note ? `${lead} ${note}` : lead, 60);
   }
   if (mal.length > 3) {
     sentences.push('El estado general requiere intervención antes de seguir usando el vehículo.');
@@ -117,7 +138,9 @@ function actionSummary(sections, generalNote) {
   }
   const note = clean(generalNote);
   if (note) sentences.push(note.endsWith('.') ? note : `${note}.`);
-  return limitWords(sentences.join(' '), 60);
+  const room = fine ? Math.max(12, 60 - wordList(fine).length) : 60;
+  const body = limitWords(sentences.join(' '), room);
+  return limitWords(fine ? `${body} ${fine}` : body, 60);
 }
 
 function fitLines(doc, text, font, size, width, maxLines) {
@@ -480,16 +503,16 @@ export function buildDiagnosisPdf({
     when: dateLabel(publishedAt),
     title: up(report?.headline) || 'INFORME DE DIAGNÓSTICO',
     facts,
-    summary: up(storedSummary(report?.summary) || actionSummary(paired, generalNote)),
+    summary: up(withFine(storedSummary(report?.summary) || actionSummary(paired, generalNote), paired)),
     generalNote: up(generalNote),
-    sections: paired.filter((section) => section.title || section.rating),
+    sections: paired.filter((section) => clean(section.rating)),
     score
   };
 
   return new Promise((resolve, reject) => {
     const chunks = [];
     const doc = new PDFDocument({
-      size: [PAGE_W, PAGE_H],
+      size: 'LETTER',
       margin: 0,
       autoFirstPage: true,
       compress: true

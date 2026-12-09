@@ -38,14 +38,17 @@ function norm(value) {
 export function pairReportSections(reportSections, rawSections) {
   const raw = Array.isArray(rawSections) ? rawSections : [];
   const report = Array.isArray(reportSections) ? reportSections : [];
-  const source = report.length ? report : raw;
+  const source = raw.length ? raw : report;
+  const other = raw.length ? report : raw;
   return source.map((section, index) => {
-    const match = raw.find((row) => norm(row.title) === norm(section.title)) || raw[index] || {};
+    const match = other.find((row) => norm(row.title) === norm(section.title)) || other[index] || {};
+    const fromTechnician = raw.length ? section : match;
+    const fromReport = raw.length ? match : section;
     return {
-      title: section.title || match.title || '',
-      rating: section.rating || match.rating || '',
-      text: section.text || '',
-      note: match.note || ''
+      title: fromTechnician.title || fromReport.title || '',
+      rating: fromTechnician.rating || fromReport.rating || '',
+      text: fromReport.text || '',
+      note: fromTechnician.note || fromReport.note || ''
     };
   });
 }
