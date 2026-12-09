@@ -6,13 +6,11 @@ const GOLD = '#CC9917';
 const GREEN = '#15803d';
 const AMBER = '#d97706';
 const RED = '#dc2626';
-const HAIRLINE = '#e2e8f0';
-
 const cm = (value) => (value * 72) / 2.54;
 const PAGE_W = 612;
-const PAGE_H = 792;
-const MARGIN = cm(2.2);
-const BOTTOM = PAGE_H - cm(1.15);
+const PAGE_H = 396;
+const MARGIN = cm(0.85);
+const BOTTOM = PAGE_H - cm(0.5);
 
 function clean(value) {
   return String(value || '').replace(/\s+/g, ' ').trim();
@@ -42,15 +40,16 @@ function dateLabel(value) {
 
 function specFor(scale) {
   return {
-    dateSize: 10 * scale,
-    titleSize: 12 * scale,
-    factSize: 9 * scale,
-    summarySize: 9 * scale,
-    headSize: 10 * scale,
-    sectionSize: 9 * scale,
-    noteSize: 8 * scale,
-    pieR: Math.max(20, Math.round(32 * scale)),
-    gap: Math.max(3, 6 * scale)
+    dateSize: 8 * scale,
+    titleSize: 11 * scale,
+    factSize: 7.5 * scale,
+    summarySize: 8 * scale,
+    headSize: 8 * scale,
+    sectionSize: 6.4 * scale,
+    noteSize: 6.3 * scale,
+    pieR: Math.max(13, Math.round(18 * scale)),
+    gap: Math.max(2, 3.5 * scale),
+    cellGap: Math.max(3, 4 * scale)
   };
 }
 
@@ -164,39 +163,39 @@ function drawLetterhead(doc, companyName) {
   const left = MARGIN;
   const right = PAGE_W - MARGIN;
   const casa = isCasaRenault(companyName);
-  let y = cm(2);
+  let y = cm(0.5);
 
   doc.fillColor(INK);
   if (casa) {
-    doc.font('Helvetica-Bold').fontSize(21).text(up('CASA RENAULT H&H'), left, y, {
+    doc.font('Helvetica-Bold').fontSize(12).text(up('CASA RENAULT H&H'), left, y, {
       lineBreak: false,
-      height: 28
+      height: 14
     });
-    y += 26;
-    doc.font('Helvetica').fontSize(11);
+    y += 13;
+    doc.font('Helvetica').fontSize(7);
     const lines = [
       'NIT 900445241-3',
       'Calle 69A No. 87-39 · Bogotá, D. C.',
       'Tel. 301 205 9320 · casarenault32@gmail.com'
     ];
     for (const line of lines) {
-      doc.text(up(line), left, y, { lineBreak: false, height: 16 });
-      y += 14;
+      doc.text(up(line), left, y, { lineBreak: false, height: 9 });
+      y += 8.2;
     }
-    y = y - 14 + 11 + cm(0.6);
+    y += cm(0.16);
   } else {
     const title = up(companyName) || 'TALLER';
-    doc.font('Helvetica-Bold').fontSize(21).text(title, left, y, {
+    doc.font('Helvetica-Bold').fontSize(12).text(title, left, y, {
       width: right - left,
-      height: 52
+      height: 16
     });
-    y += 28 + cm(0.4);
+    y += 16 + cm(0.12);
   }
 
   doc.save();
-  doc.moveTo(left, y).lineTo(right, y).lineWidth(2).strokeColor(GOLD).stroke();
+  doc.moveTo(left, y).lineTo(right, y).lineWidth(1.25).strokeColor(GOLD).stroke();
   doc.restore();
-  return y + 12;
+  return y + 7;
 }
 
 function sliceWedge(doc, cx, cy, radius, start, end, color) {
@@ -243,99 +242,152 @@ function drawPie(doc, cx, cy, radius, score) {
   });
 }
 
-function columnWidth(width, columns) {
-  return columns === 1 ? width : (width - 14) / 2;
-}
-
 function legendBlock(spec) {
-  return spec.headSize + 12 + 3 * (spec.factSize + 6);
+  return spec.headSize + 3 + spec.factSize;
 }
 
 function pieBlock(spec) {
   return Math.max(spec.pieR * 2, legendBlock(spec));
 }
 
-function sectionMetrics(doc, section, spec, colW) {
+function gridShape(count) {
+  if (count <= 1) return { rows: count ? 1 : 0, perRow: 1 };
+  return { rows: 2, perRow: Math.ceil(count / 2) };
+}
+
+function cellMetrics(doc, section, spec, colW) {
   const paint = tone(section.rating);
-  const pill = paint.label;
-  doc.font('Helvetica-Bold').fontSize(Math.max(6, spec.sectionSize - 1));
-  const pillW = doc.widthOfString(pill) + 12;
-  const titleW = Math.max(36, colW - 16 - pillW);
   const title = up(section.title) || 'APARTADO';
-  const titleH = textHeight(doc, title, 'Helvetica-Bold', spec.sectionSize, titleW);
-  const titleBlock = Math.max(spec.sectionSize + 2, titleH);
-  const note = up(section.note);
-  const noteH = note ? textHeight(doc, note, 'Helvetica', spec.noteSize, colW - 14) : 0;
-  const height = titleBlock + (note ? 2 + noteH : 0) + 6;
-  return { paint, pill, pillW, title, titleW, titleH, titleBlock, note, noteH, height };
+  const titleH = textHeight(doc, title, 'Helvetica-Bold', spec.sectionSize, colW - 6);
+  const rateH = spec.noteSize + 1;
+  return { paint, title, titleH, rateH, height: 4 + titleH + 1 + rateH + 3 };
 }
 
-function drawSection(doc, metrics, x, y, colW) {
-  doc.rect(x, y, 3, Math.max(10, metrics.titleH)).fill(metrics.paint.color);
-  write(doc, metrics.title, x + 8, y - 1, 'Helvetica-Bold', metrics.sectionSize, metrics.titleW);
-  const pillH = Math.max(11, metrics.sectionSize + 2);
-  doc.roundedRect(x + colW - metrics.pillW, y, metrics.pillW, pillH, 4).fill(metrics.paint.soft);
-  doc.fillColor(metrics.paint.color).font('Helvetica-Bold').fontSize(Math.max(6, metrics.sectionSize - 1));
-  doc.text(metrics.pill, x + colW - metrics.pillW, y + 2, {
-    width: metrics.pillW,
+function drawCell(doc, metrics, x, y, colW, spec) {
+  doc.roundedRect(x, y, colW, metrics.rowH - 2, 3).fill(metrics.paint.soft);
+  write(doc, metrics.title, x + 3, y + 2, 'Helvetica-Bold', spec.sectionSize, colW - 6, { align: 'center' });
+  write(doc, metrics.paint.label, x + 3, y + 3 + metrics.titleH, 'Helvetica-Bold', spec.noteSize, colW - 6, {
     align: 'center',
-    lineBreak: false,
-    height: pillH
+    color: metrics.paint.color
   });
-  if (metrics.note) {
-    write(doc, metrics.note, x + 8, y + metrics.titleBlock + 2, 'Helvetica', metrics.noteSize, colW - 14);
-  }
-  const lineY = y + metrics.rowH - 3;
-  doc.save();
-  doc.moveTo(x + 8, lineY).lineTo(x + colW, lineY).lineWidth(0.4).strokeColor(HAIRLINE).stroke();
-  doc.restore();
 }
 
-function measureBody(doc, model, spec, columns, width) {
+function pointsHeight(doc, sections, spec, width) {
+  const shape = gridShape(sections.length);
+  if (!shape.rows) return 0;
+  const gap = spec.cellGap;
+  const colW = shape.perRow <= 1 ? width : (width - gap * (shape.perRow - 1)) / shape.perRow;
+  let height = 0;
+  for (let row = 0; row < shape.rows; row += 1) {
+    const slice = sections.slice(row * shape.perRow, row * shape.perRow + shape.perRow);
+    const rowH = Math.max(...slice.map((section) => cellMetrics(doc, section, spec, colW).height));
+    height += rowH + gap;
+  }
+  return height;
+}
+
+function drawPoints(doc, sections, spec, left, width, y) {
+  const shape = gridShape(sections.length);
+  if (!shape.rows) return y;
+  const gap = spec.cellGap;
+  const colW = shape.perRow <= 1 ? width : (width - gap * (shape.perRow - 1)) / shape.perRow;
+  for (let row = 0; row < shape.rows; row += 1) {
+    const slice = sections.slice(row * shape.perRow, row * shape.perRow + shape.perRow);
+    const metrics = slice.map((section) => cellMetrics(doc, section, spec, colW));
+    const rowH = Math.max(...metrics.map((item) => item.height));
+    metrics.forEach((item, index) => {
+      item.rowH = rowH;
+      drawCell(doc, item, left + index * (colW + gap), y, colW, spec);
+    });
+    y += rowH + gap;
+  }
+  return y;
+}
+
+function noteColumnWidth(width) {
+  return (width - 10) / 2;
+}
+
+function noteMetrics(doc, section, spec, colW) {
+  const title = up(section.title) || 'APARTADO';
+  const note = fitLines(doc, up(section.note), 'Helvetica', spec.noteSize, colW - 8, 3);
+  const titleH = textHeight(doc, title, 'Helvetica-Bold', spec.sectionSize, colW - 8);
+  const noteH = textHeight(doc, note, 'Helvetica', spec.noteSize, colW - 8);
+  return { paint: tone(section.rating), title, note, titleH, noteH, height: titleH + 1 + noteH + 4 };
+}
+
+function notesHeight(doc, sections, spec, width) {
+  const noted = sections.filter((section) => clean(section.note));
+  if (!noted.length) return 0;
+  const colW = noteColumnWidth(width);
+  let height = spec.gap + spec.headSize + 2;
+  for (let i = 0; i < noted.length; i += 2) {
+    const leftH = noteMetrics(doc, noted[i], spec, colW).height;
+    const rightH = noted[i + 1] ? noteMetrics(doc, noted[i + 1], spec, colW).height : 0;
+    height += Math.max(leftH, rightH);
+  }
+  return height;
+}
+
+function drawNotes(doc, sections, spec, left, width, y) {
+  const noted = sections.filter((section) => clean(section.note));
+  if (!noted.length) return y;
+  y += spec.gap;
+  write(doc, 'NOTAS DEL TÉCNICO', left, y, 'Helvetica-Bold', spec.headSize, width);
+  y += spec.headSize + 2;
+  const colW = noteColumnWidth(width);
+  for (let i = 0; i < noted.length; i += 2) {
+    const pair = [noteMetrics(doc, noted[i], spec, colW)];
+    if (noted[i + 1]) pair.push(noteMetrics(doc, noted[i + 1], spec, colW));
+    const rowH = Math.max(...pair.map((item) => item.height));
+    pair.forEach((item, index) => {
+      const x = left + index * (colW + 10);
+      doc.rect(x, y, 2.5, Math.max(8, item.titleH)).fill(item.paint.color);
+      write(doc, item.title, x + 6, y, 'Helvetica-Bold', spec.sectionSize, colW - 8);
+      write(doc, item.note, x + 6, y + item.titleH + 1, 'Helvetica', spec.noteSize, colW - 8);
+    });
+    y += rowH;
+  }
+  return y;
+}
+
+function measureBody(doc, model, spec, width) {
   let height = 0;
   if (model.when) height += spec.dateSize + spec.gap;
   height += textHeight(doc, model.title, 'Helvetica-Bold', spec.titleSize, width) + spec.gap;
   if (model.facts) height += textHeight(doc, model.facts, 'Helvetica', spec.factSize, width) + spec.gap;
   height += pieBlock(spec) + spec.gap;
   if (model.summary) {
-    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 6);
+    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 5);
     height += textHeight(doc, shown, 'Helvetica', spec.summarySize, width) + spec.gap;
   }
   if (model.sections.length) {
-    height += spec.headSize + spec.gap;
-    const colW = columnWidth(width, columns);
-    for (let i = 0; i < model.sections.length; i += columns) {
-      let row = 0;
-      for (let c = 0; c < columns && i + c < model.sections.length; c += 1) {
-        row = Math.max(row, sectionMetrics(doc, model.sections[i + c], spec, colW).height);
-      }
-      height += row;
-    }
+    height += spec.headSize + 2;
+    height += pointsHeight(doc, model.sections, spec, width);
+    height += notesHeight(doc, model.sections, spec, width);
   }
   if (model.generalNote) {
-    height += spec.gap + spec.headSize + 3;
-    height += textHeight(doc, model.generalNote, 'Helvetica', spec.noteSize, width);
+    const note = fitLines(doc, model.generalNote, 'Helvetica', spec.noteSize, width, 3);
+    height += spec.gap + spec.headSize + 2;
+    height += textHeight(doc, note, 'Helvetica', spec.noteSize, width);
   }
   return height;
 }
 
 function chooseLayout(doc, model, budget, width) {
-  const attempts = [];
-  for (const scale of [1, 0.96, 0.92]) attempts.push({ columns: 1, scale });
-  for (let step = 100; step >= 58; step -= 4) attempts.push({ columns: 2, scale: step / 100 });
   let fallback = null;
-  for (const attempt of attempts) {
-    const spec = specFor(attempt.scale);
-    const height = measureBody(doc, model, spec, attempt.columns, width);
-    const chosen = { ...attempt, spec, height };
+  for (let step = 100; step >= 62; step -= 4) {
+    const spec = specFor(step / 100);
+    const height = measureBody(doc, model, spec, width);
+    const chosen = { spec, height };
     fallback = chosen;
-    if (height + 8 <= budget) return chosen;
+    if (height + 4 <= budget) return chosen;
   }
   return fallback;
 }
 
 function drawBody(doc, model, layout, left, width, startY) {
-  const { spec, columns } = layout;
+  const { spec } = layout;
   let y = startY;
 
   if (model.when) {
@@ -356,7 +408,7 @@ function drawBody(doc, model, layout, left, width, startY) {
   const pieTop = y;
   const pieInner = pieBlock(spec);
   drawPie(doc, left + spec.pieR + 2, pieTop + pieInner / 2, spec.pieR, model.score);
-  const legendX = left + spec.pieR * 2 + 22;
+  const legendX = left + spec.pieR * 2 + 14;
   const legendW = width - (legendX - left);
   const legendTop = pieTop + Math.max(0, (pieInner - legendBlock(spec)) / 2);
   write(doc, up(model.score.label), legendX, legendTop, 'Helvetica-Bold', spec.headSize, legendW);
@@ -365,15 +417,19 @@ function drawBody(doc, model, layout, left, width, startY) {
     ['REGULAR', model.score.regular, model.score.regularPct, AMBER],
     ['MAL', model.score.mal, model.score.malPct, RED]
   ];
-  legend.forEach((row, index) => {
-    const rowY = legendTop + spec.headSize + 8 + index * (spec.factSize + 6);
-    doc.rect(legendX, rowY, 8, 8).fill(row[3]);
-    write(doc, `${row[0]}  ${row[1]}  ·  ${row[2]}%`, legendX + 12, rowY - 1, 'Helvetica', spec.factSize, legendW - 12);
+  const swatchY = legendTop + spec.headSize + 3;
+  let swatchX = legendX;
+  doc.font('Helvetica').fontSize(spec.factSize);
+  legend.forEach((row) => {
+    const label = `${row[0]} ${row[1]} · ${row[2]}%`;
+    doc.rect(swatchX, swatchY, 6, 6).fill(row[3]);
+    doc.fillColor(INK).text(label, swatchX + 8, swatchY - 1, { lineBreak: false, height: spec.factSize + 3 });
+    swatchX += 8 + doc.widthOfString(label) + 12;
   });
   y += pieInner + spec.gap;
 
   if (model.summary) {
-    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 6);
+    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 5);
     const summaryH = textHeight(doc, shown, 'Helvetica', spec.summarySize, width);
     write(doc, shown, left, y, 'Helvetica', spec.summarySize, width);
     y += summaryH + spec.gap;
@@ -381,30 +437,17 @@ function drawBody(doc, model, layout, left, width, startY) {
 
   if (model.sections.length) {
     write(doc, 'LO QUE SE REVISÓ', left, y, 'Helvetica-Bold', spec.headSize, width);
-    y += spec.headSize + spec.gap;
-    const colW = columnWidth(width, columns);
-    for (let i = 0; i < model.sections.length; i += columns) {
-      const slice = [];
-      for (let c = 0; c < columns && i + c < model.sections.length; c += 1) {
-        const metrics = sectionMetrics(doc, model.sections[i + c], spec, colW);
-        metrics.sectionSize = spec.sectionSize;
-        metrics.noteSize = spec.noteSize;
-        slice.push(metrics);
-      }
-      const rowH = Math.max(...slice.map((item) => item.height));
-      slice.forEach((metrics, index) => {
-        metrics.rowH = rowH;
-        drawSection(doc, metrics, left + index * (colW + 14), y, colW);
-      });
-      y += rowH;
-    }
+    y += spec.headSize + 2;
+    y = drawPoints(doc, model.sections, spec, left, width, y);
+    y = drawNotes(doc, model.sections, spec, left, width, y);
   }
 
   if (model.generalNote) {
+    const note = fitLines(doc, model.generalNote, 'Helvetica', spec.noteSize, width, 3);
     y += spec.gap;
     write(doc, 'ANOTACIONES', left, y, 'Helvetica-Bold', spec.headSize, width);
-    y += spec.headSize + 3;
-    write(doc, model.generalNote, left, y, 'Helvetica', spec.noteSize, width);
+    y += spec.headSize + 2;
+    write(doc, note, left, y, 'Helvetica', spec.noteSize, width);
   }
 }
 
@@ -446,7 +489,7 @@ export function buildDiagnosisPdf({
   return new Promise((resolve, reject) => {
     const chunks = [];
     const doc = new PDFDocument({
-      size: 'LETTER',
+      size: [PAGE_W, PAGE_H],
       margin: 0,
       autoFirstPage: true,
       compress: true
