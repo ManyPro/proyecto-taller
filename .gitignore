@@ -8,3 +8,4 @@ Thumbs.db
 .idea/
 Backend/data/legacy/
 Backend/data/**/*.csv
+Backend/tmp/

@@ -8,22 +8,21 @@ const router = Router();
 const DEFAULT_APPOINTMENT_COLOR = '#2563EB';
 const isValidHexColor = (value) => /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(String(value || '').trim());
 
-function sanitizeBossPortalConfig(company) {
-  const bossPortal = company?.bossPortal || {};
-  return {
-    enabled: bossPortal.enabled === true,
-    username: String(bossPortal.username || '').trim().toLowerCase(),
-    passwordConfigured: !!bossPortal.passwordHash,
-    allowedSupplierIds: Array.isArray(bossPortal.allowedSupplierIds)
-      ? bossPortal.allowedSupplierIds.map((value) => String(value || '').trim()).filter(Boolean)
-      : []
-  };
-}
-
 /**
  * Empresa donde viven los técnicos (documento Company.technicians).
  * Con BD compartida, la sesión JWT puede ser una empresa secundaria pero los datos están en la principal (req.companyId).
  */
+function publicTechnicians(list) {
+  return (list || []).map((tech) => {
+    const obj = typeof tech?.toObject === 'function' ? tech.toObject() : { ...(tech || {}) };
+    const pinConfigured = !!obj.pinHash;
+    delete obj.pinHash;
+    obj.portalUsername = String(obj.portalUsername || '');
+    obj.pinConfigured = pinConfigured;
+    return obj;
+  });
+}
+
 function techniciansOwnerKey(req) {
   if (req.hasSharedDatabase && req.companyId) {
     return String(req.companyId);
@@ -134,6 +133,8 @@ router.get('/technicians', async (req, res) => {
       isAppointmentTechnician = t.isAppointmentTechnician === true;
       appointmentColor = isValidHexColor(t.appointmentColor) ? String(t.appointmentColor).toUpperCase() : DEFAULT_APPOINTMENT_COLOR;
     }
+    const portalUsername = t && typeof t === 'object' ? String(t.portalUsername || '') : '';
+    const pinConfigured = !!(t && typeof t === 'object' && t.pinHash);
     
     // Retornar objeto normalizado con nombre SIEMPRE como string
     return {
@@ -145,7 +146,9 @@ router.get('/technicians', async (req, res) => {
       contractType: contractType,
       receivesLaborCommission,
       isAppointmentTechnician,
-      appointmentColor
+      appointmentColor,
+      portalUsername,
+      pinConfigured
     };
   });
   
@@ -202,7 +205,7 @@ router.post('/technicians', async (req, res) => {
   
   ownerDoc.technicians = technicians;
   await ownerDoc.save();
-  res.status(201).json({ technicians: ownerDoc.technicians });
+  res.status(201).json({ technicians: publicTechnicians(ownerDoc.technicians) });
 });
 
 router.put('/technicians/:name', async (req, res) => {
@@ -276,7 +279,9 @@ router.put('/technicians/:name', async (req, res) => {
       contractType,
       receivesLaborCommission,
       isAppointmentTechnician,
-      appointmentColor: existingAppointmentColor
+      appointmentColor: existingAppointmentColor,
+      portalUsername: typeof existingTech === 'object' ? String(existingTech.portalUsername || '') : '',
+      pinHash: typeof existingTech === 'object' ? String(existingTech.pinHash || '') : ''
     };
     
     // Si el nombre cambió, actualizar referencias
@@ -297,9 +302,66 @@ router.put('/technicians/:name', async (req, res) => {
     ownerDoc.technicians = technicians;
     await ownerDoc.save();
     
-    res.json({ technicians: ownerDoc.technicians });
+    res.json({ technicians: publicTechnicians(ownerDoc.technicians) });
   } catch (err) {
     res.status(500).json({ error: 'Error al actualizar técnico', message: err.message });
+  }
+});
+
+router.patch('/technicians/:name/portal', async (req, res) => {
+  try {
+    const ownerDoc = await getTechniciansOwnerDoc(req);
+    if (!ownerDoc) return res.status(404).json({ error: 'Empresa no encontrada' });
+
+    const name = String(req.params.name || '').trim().toUpperCase();
+    const username = String(req.body?.username || '').trim().toLowerCase();
+    const pin = String(req.body?.pin || '').trim();
+    const technicians = JSON.parse(JSON.stringify(ownerDoc.technicians || []));
+    const index = technicians.findIndex((tech) => {
+      const techName = typeof tech === 'string' ? tech.toUpperCase() : String(tech?.name || '').toUpperCase();
+      return techName === name;
+    });
+    if (index < 0) return res.status(404).json({ error: 'Técnico no encontrado' });
+
+    const current = typeof technicians[index] === 'object' ? technicians[index] : { name };
+    if (!username) {
+      current.portalUsername = '';
+      current.pinHash = '';
+    } else {
+      if (!/^[a-z0-9._]{3,24}$/.test(username)) {
+        return res.status(400).json({ error: 'El usuario debe tener 3 a 24 caracteres: letras, números, punto o guion bajo' });
+      }
+      const taken = technicians.some((tech, techIndex) => {
+        if (techIndex === index || typeof tech !== 'object') return false;
+        return String(tech.portalUsername || '') === username;
+      });
+      if (taken) return res.status(409).json({ error: 'Ese usuario ya lo tiene otro técnico' });
+      if (pin && !/^\d{4,6}$/.test(pin)) {
+        return res.status(400).json({ error: 'El PIN debe ser de 4 a 6 números' });
+      }
+      if (!pin && !current.pinHash) {
+        return res.status(400).json({ error: 'Define un PIN de 4 a 6 números' });
+      }
+      current.portalUsername = username;
+      if (pin) {
+        const bcrypt = await import('bcryptjs');
+        current.pinHash = await bcrypt.default.hash(pin, 10);
+      }
+    }
+
+    technicians[index] = current;
+    ownerDoc.technicians = technicians;
+    await ownerDoc.save();
+    const saved = ownerDoc.technicians.find((tech) => String(tech?.name || '').toUpperCase() === name);
+    res.json({
+      technician: {
+        name,
+        portalUsername: String(saved?.portalUsername || ''),
+        pinConfigured: !!saved?.pinHash
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al guardar el acceso del técnico', message: err.message });
   }
 });
 
@@ -427,7 +489,7 @@ router.delete('/technicians/:name', async (req, res) => {
       ]
     });
     
-    res.json({ technicians: ownerDoc.technicians });
+    res.json({ technicians: publicTechnicians(ownerDoc.technicians) });
   } catch (err) {
     res.status(500).json({ error: 'Error al eliminar técnico', message: err.message });
   }
@@ -503,7 +565,9 @@ router.delete('/technicians-cleanup/corrupt', async (req, res) => {
             contractType: String(tech.contractType || '').trim(),
             receivesLaborCommission: tech.receivesLaborCommission !== false,
             isAppointmentTechnician: tech.isAppointmentTechnician === true,
-            appointmentColor: isValidHexColor(tech.appointmentColor) ? String(tech.appointmentColor).toUpperCase() : DEFAULT_APPOINTMENT_COLOR
+            appointmentColor: isValidHexColor(tech.appointmentColor) ? String(tech.appointmentColor).toUpperCase() : DEFAULT_APPOINTMENT_COLOR,
+            portalUsername: String(tech.portalUsername || ''),
+            pinHash: String(tech.pinHash || '')
           });
         }
       }
@@ -513,7 +577,7 @@ router.delete('/technicians-cleanup/corrupt', async (req, res) => {
       return res.json({ 
         message: 'No se encontraron técnicos corruptos',
         cleaned: 0,
-        technicians: ownerDoc.technicians 
+        technicians: publicTechnicians(ownerDoc.technicians)
       });
     }
     
@@ -536,7 +600,7 @@ router.delete('/technicians-cleanup/corrupt', async (req, res) => {
       message: `Se eliminaron ${corruptNames.length} técnicos corruptos`,
       cleaned: corruptNames.length,
       corruptNames: corruptNames,
-      technicians: ownerDoc.technicians 
+      technicians: publicTechnicians(ownerDoc.technicians)
     });
   } catch (err) {
     res.status(500).json({ error: 'Error al limpiar técnicos corruptos', message: err.message });
@@ -687,61 +751,6 @@ router.patch('/restrictions', async (req, res) => {
   
   await req.companyDoc.save();
   res.json({ restrictions: req.companyDoc.restrictions });
-});
-
-router.get('/boss-portal', (req, res) => {
-  res.json({ bossPortal: sanitizeBossPortalConfig(req.companyDoc) });
-});
-
-router.patch('/boss-portal', async (req, res) => {
-  const patch = req.body || {};
-  if (typeof patch !== 'object' || Array.isArray(patch)) {
-    return res.status(400).json({ error: 'payload invÃ¡lido' });
-  }
-
-  req.companyDoc.bossPortal ||= {
-    enabled: false,
-    username: '',
-    passwordHash: '',
-    allowedSupplierIds: []
-  };
-
-  if (patch.enabled !== undefined) {
-    req.companyDoc.bossPortal.enabled = patch.enabled === true;
-  }
-
-  if (patch.username !== undefined) {
-    const username = String(patch.username || '').trim().toLowerCase();
-    if (!username) {
-      return res.status(400).json({ error: 'username requerido' });
-    }
-    req.companyDoc.bossPortal.username = username;
-  }
-
-  if (patch.password !== undefined) {
-    const password = String(patch.password || '');
-    if (password.trim().length < 6) {
-      return res.status(400).json({ error: 'La contraseÃ±a del jefe debe tener al menos 6 caracteres' });
-    }
-    const bcrypt = await import('bcryptjs');
-    req.companyDoc.bossPortal.passwordHash = await bcrypt.default.hash(password, 10);
-  }
-
-  if (patch.allowedSupplierIds !== undefined) {
-    if (!Array.isArray(patch.allowedSupplierIds)) {
-      return res.status(400).json({ error: 'allowedSupplierIds debe ser un array' });
-    }
-    req.companyDoc.bossPortal.allowedSupplierIds = Array.from(
-      new Set(
-        patch.allowedSupplierIds
-          .map((value) => String(value || '').trim())
-          .filter(Boolean)
-      )
-    );
-  }
-
-  await req.companyDoc.save();
-  res.json({ bossPortal: sanitizeBossPortalConfig(req.companyDoc) });
 });
 
 // ========== Qué ve el cliente (portal público) ==========

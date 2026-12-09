@@ -51,7 +51,8 @@
     const panels = {
       clientes: document.getElementById('clientesTab'),
       planilla: document.getElementById('planillaTab'),
-      portal: document.getElementById('portalTab')
+      portal: document.getElementById('portalTab'),
+      diagnosticos: document.getElementById('diagnosticosTab')
     };
 
     function switchTab(tab) {
@@ -66,6 +67,7 @@
         if (panel) panel.classList.toggle('hidden', name !== tab);
       });
       if (tab === 'portal' && !state.portal) loadPortalConfig();
+      if (tab === 'diagnosticos') loadDiagnoses();
     }
 
     buttons.forEach((btn) => {
@@ -124,6 +126,20 @@
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeHistory();
+    });
+
+    document.getElementById('refreshDiagnosesBtn')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      loadDiagnoses();
+    });
+    document.getElementById('diagnosesList')?.addEventListener('click', (e) => {
+      const publish = e.target.closest('[data-publish]');
+      const sendBack = e.target.closest('[data-return]');
+      if (publish) reviewDiagnosis(publish.dataset.publish, 'publish');
+      if (sendBack) {
+        const note = window.prompt('Nota para el técnico', '') || '';
+        reviewDiagnosis(sendBack.dataset.return, 'return', note);
+      }
     });
 
     document.getElementById('portalSettings')?.addEventListener('change', (e) => {
@@ -450,6 +466,56 @@
       showError('portalError', error.message || 'Error al guardar');
     } finally {
       input.disabled = false;
+    }
+  }
+
+  async function loadDiagnoses() {
+    const list = document.getElementById('diagnosesList');
+    if (!list) return;
+    hideError('diagnosesError');
+    list.innerHTML = '<p class="text-slate-400 text-sm">Cargando...</p>';
+    try {
+      const data = await getAPI().get('/api/v1/technician-reviews');
+      const rows = data.diagnoses || [];
+      if (!rows.length) {
+        list.innerHTML = '<p class="text-slate-400 text-sm">No hay diagnósticos enviados.</p>';
+        return;
+      }
+      list.innerHTML = rows.map((row) => {
+        const report = row.report;
+        const sections = (report?.sections || []).map((section) => `<p class="text-sm text-slate-300"><strong>${escapeHtml(section.title)} · ${escapeHtml(section.rating)}</strong><br>${escapeHtml(section.text || '')}</p>`).join('');
+        const pending = row.status === 'submitted';
+        return `
+          <article class="bg-slate-900/50 rounded-lg p-4 border border-slate-700/50">
+            <div class="flex flex-col md:flex-row md:justify-between gap-2 mb-2">
+              <h4 class="text-lg font-bold text-white">${escapeHtml(row.plate || 'Sin placa')}</h4>
+              <p class="text-sm text-slate-400">${escapeHtml(row.technicianName || '')} · ${row.status === 'published' ? 'Publicado' : 'Pendiente de revisión'}</p>
+            </div>
+            ${report ? `<p class="text-white font-semibold">${escapeHtml(report.headline || '')}</p><p class="text-sm text-slate-300 mb-2">${escapeHtml(report.summary || '')}</p>${sections}` : '<p class="text-sm text-slate-400">Sin reporte.</p>'}
+            ${pending ? `<div class="flex gap-2 mt-3">
+              <button type="button" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold" data-publish="${row.id}">Publicar</button>
+              <button type="button" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm font-semibold" data-return="${row.id}">Devolver</button>
+            </div>` : ''}
+          </article>
+        `;
+      }).join('');
+    } catch (error) {
+      list.innerHTML = '';
+      showError('diagnosesError', error.message || 'Error al cargar diagnósticos');
+    }
+  }
+
+  async function reviewDiagnosis(id, action, note) {
+    hideError('diagnosesError');
+    try {
+      const path = action === 'publish'
+        ? `/api/v1/technician-reviews/${encodeURIComponent(id)}/publish`
+        : `/api/v1/technician-reviews/${encodeURIComponent(id)}/return`;
+      await getAPI().post(path, action === 'return' ? { note } : {});
+      showSuccess(action === 'publish' ? 'Diagnóstico publicado' : 'Devuelto al técnico');
+      await loadDiagnoses();
+    } catch (error) {
+      showError('diagnosesError', error.message || 'No se pudo actualizar');
     }
   }
 

@@ -390,7 +390,9 @@ async function loadTechnicians(){
         contractType: contractType,
         receivesLaborCommission,
         isAppointmentTechnician,
-        appointmentColor
+        appointmentColor,
+        portalUsername: t && typeof t === 'object' ? String(t.portalUsername || '') : '',
+        pinConfigured: !!(t && typeof t === 'object' && t.pinConfigured)
       };
     });
     const payrollTechs = normalizedTechs.filter(t => t.isAppointmentTechnician !== true);
@@ -424,8 +426,11 @@ async function loadTechnicians(){
           const appointmentText = t.isAppointmentTechnician === true
             ? `<span class="text-[11px] px-1.5 py-0.5 rounded border border-indigo-600/40" style="background:${htmlEscape(t.appointmentColor)}22;color:${htmlEscape(t.appointmentColor)}">Agenda</span>`
             : '';
+          const portalText = t.pinConfigured
+            ? `<span class="text-[11px] px-1.5 py-0.5 rounded py-pill-mo">${htmlEscape(t.portalUsername)}</span>`
+            : '';
           return `<div class="technician-chip py-technician-chip inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium">
-            <span>👤 ${htmlEscape(t.name)}${identificationText} ${laborText} ${appointmentText}</span>
+            <span>👤 ${htmlEscape(t.name)}${identificationText} ${laborText} ${appointmentText} ${portalText}</span>
             <button type="button" class="x-edit py-btn-blue-soft px-2 py-0.5 rounded text-xs font-semibold transition-all duration-200 cursor-pointer" 
               data-name="${htmlEscape(t.name)}" 
               data-identification="${htmlEscape(t.identification || '')}"
@@ -436,6 +441,8 @@ async function loadTechnicians(){
               data-receives-labor-commission="${t.receivesLaborCommission !== false ? '1' : '0'}"
               data-is-appointment-technician="${t.isAppointmentTechnician === true ? '1' : '0'}"
               data-appointment-color="${htmlEscape(t.appointmentColor || '#2563EB')}"
+              data-portal-username="${htmlEscape(t.portalUsername || '')}"
+              data-pin-configured="${t.pinConfigured ? '1' : '0'}"
               title="Editar técnico">
               ✏️ Editar
             </button>
@@ -457,10 +464,12 @@ async function loadTechnicians(){
             const receivesLaborCommission = btn.getAttribute('data-receives-labor-commission') !== '0';
             const isAppointmentTechnician = btn.getAttribute('data-is-appointment-technician') === '1';
             const appointmentColor = btn.getAttribute('data-appointment-color') || '#2563EB';
+            const portalUsername = btn.getAttribute('data-portal-username') || '';
+            const pinConfigured = btn.getAttribute('data-pin-configured') === '1';
             if (!name) return;
             
             // Mostrar modal para editar
-            showEditTechnicianModal(name, currentIdentification, basicSalary, workHoursPerMonth, basicSalaryPerDay, contractType, receivesLaborCommission, isAppointmentTechnician, appointmentColor);
+            showEditTechnicianModal(name, currentIdentification, basicSalary, workHoursPerMonth, basicSalaryPerDay, contractType, receivesLaborCommission, isAppointmentTechnician, appointmentColor, portalUsername, pinConfigured);
           });
         });
         
@@ -3265,7 +3274,7 @@ async function createTechnician(){
   }
 }
 
-function showEditTechnicianModal(oldName, currentIdentification, basicSalary, workHoursPerMonth, basicSalaryPerDay, contractType, receivesLaborCommission = true, isAppointmentTechnician = false, appointmentColor = '#2563EB') {
+function showEditTechnicianModal(oldName, currentIdentification, basicSalary, workHoursPerMonth, basicSalaryPerDay, contractType, receivesLaborCommission = true, isAppointmentTechnician = false, appointmentColor = '#2563EB', portalUsername = '', pinConfigured = false) {
   const modal = document.getElementById('modal');
   const modalBody = document.getElementById('modalBody');
   const modalClose = document.getElementById('modalClose');
@@ -3400,6 +3409,16 @@ function showEditTechnicianModal(oldName, currentIdentification, basicSalary, wo
           />
           <p class="text-xs py-muted mt-1">Este color solo se define al crear el técnico.</p>
         </div>
+
+        <div>
+          <label class="block text-sm font-medium py-muted mb-2">Usuario del portal</label>
+          <input id="edit-tech-portal-user" type="text" value="${htmlEscape(portalUsername || '')}" maxlength="24" class="w-full px-4 py-2 py-field-input rounded-lg" placeholder="ej: juan.perez" />
+          <p class="text-xs py-muted mt-1">${pinConfigured ? 'Ya tiene PIN. Déjalo vacío para conservarlo, o escribe uno nuevo de 4 a 6 números.' : 'Define un usuario y un PIN de 4 a 6 números para que pueda entrar.'}</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium py-muted mb-2">PIN</label>
+          <input id="edit-tech-portal-pin" type="password" inputmode="numeric" maxlength="6" class="w-full px-4 py-2 py-field-input rounded-lg" placeholder="4 a 6 números" />
+        </div>
       </div>
       
       <div class="flex gap-3 mt-6">
@@ -3478,6 +3497,11 @@ function showEditTechnicianModal(oldName, currentIdentification, basicSalary, wo
         }
         
         await API.company.updateTechnician(oldName, newName, newIdentification, basicSalary, workHoursPerMonth, basicSalaryPerDay, contractType, receivesLaborCommission, isAppointmentTechnician, appointmentColor);
+        const portalUser = document.getElementById('edit-tech-portal-user')?.value?.trim() || '';
+        const portalPin = document.getElementById('edit-tech-portal-pin')?.value?.trim() || '';
+        if (portalUser || portalPin || pinConfigured) {
+          await API.patch(`/api/v1/company/technicians/${encodeURIComponent(newName)}/portal`, { username: portalUser, pin: portalPin });
+        }
         await loadTechnicians();
         closeModal();
       } catch (err) {
