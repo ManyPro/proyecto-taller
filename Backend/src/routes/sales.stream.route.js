@@ -15,7 +15,9 @@ function sseAuth(req, res, next) {
   if (!token) return res.status(401).end('Unauthorized');
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
-    // payload debe contener companyId (igual que en tu middleware)
+    if (payload?.kind === 'boss' || payload?.kind === 'technician') {
+      return res.status(403).end('Forbidden');
+    }
     req.user = { id: payload.userId || payload.id || payload.sub, companyId: payload.companyId };
     req.companyId = payload.companyId;
     return next();

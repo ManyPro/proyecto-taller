@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>M&M - Técnico</title>
+  <link rel="stylesheet" href="./assets/ui.css?v=20260339" />
+  <link rel="stylesheet" href="./assets/css/pages/tecnico-portal.css?v=20261209v1" />
+  <script src="./assets/js/config.js"></script>
+  <style>
+    .tp-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 16px; }
+    .tp-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tp-bubbles { display: flex; flex-wrap: wrap; gap: 14px; }
+    .tp-bubble {
+      width: 132px; min-height: 132px; border-radius: 999px; border: 2px solid rgba(59,130,246,.55);
+      background: rgba(15,23,42,.72); color: #fff; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 12px; cursor: pointer;
+    }
+    .tp-bubble strong { font-size: 1.05rem; letter-spacing: .04em; }
+    .tp-bubble span { font-size: .75rem; opacity: .8; }
+    .tp-section { border: 1px solid rgba(71,85,105,.5); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+    .tp-rates { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .tp-rates label { border: 1px solid rgba(71,85,105,.7); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+    .tp-rates input { margin-right: 4px; }
+    .tp-note { width: 100%; margin-top: 8px; }
+    body.theme-light .tp-bubble { background: #e0f2fe; color: #0f172a; }
+  </style>
+</head>
+<body data-page="tech-home">
+  <div class="tp-shell" style="padding: 16px; max-width: 980px; margin: 0 auto;">
+    <div class="tp-top">
+      <div>
+        <h1 id="techHello" style="margin: 0; font-size: 1.4rem;">Técnico</h1>
+        <p id="techCompany" class="tp-login-subtitle" style="margin: 4px 0 0;"></p>
+      </div>
+      <button id="techLogout" type="button" class="tp-btn tp-btn-secondary">Salir</button>
+    </div>
+    <div class="tp-tabs">
+      <button type="button" id="tabJobs" class="tp-btn tp-btn-primary">Trabajos</button>
+      <button type="button" id="tabLabor" class="tp-btn tp-btn-secondary">Mano de obra</button>
+    </div>
+    <div id="jobsPanel"></div>
+    <div id="laborPanel" class="hidden"></div>
+  </div>
+  <script src="./assets/js/tecnico-portal.js?v=20261209v1"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>M&M - Portal técnico</title>
+  <link rel="stylesheet" href="./assets/ui.css?v=20260339" />
+  <link rel="stylesheet" href="./assets/css/pages/tecnico-portal.css?v=20261209v1" />
+  <script src="./assets/js/config.js"></script>
+</head>
+<body data-page="tech-login">
+  <div class="tp-shell">
+    <div class="tp-auth-bg" aria-hidden="true"></div>
+    <div class="tp-login-wrap">
+      <div class="tp-login-card">
+        <div style="margin-bottom: 18px;">
+          <a href="index.html" class="tp-btn tp-btn-secondary">← Volver</a>
+        </div>
+        <h1 class="tp-login-title" style="font-size: 1.8rem; margin-bottom: 6px;">Ingreso del técnico</h1>
+        <p class="tp-login-subtitle" style="margin-bottom: 18px;">Usuario y PIN que creó la empresa en Nómina.</p>
+        <form id="techLoginForm" class="tp-form-grid">
+          <div>
+            <label for="techEmail" class="tp-label">Correo de la empresa</label>
+            <input id="techEmail" class="tp-input" type="email" autocomplete="username" required />
+          </div>
+          <div>
+            <label for="techUsername" class="tp-label">Usuario</label>
+            <input id="techUsername" class="tp-input" type="text" autocomplete="off" required />
+          </div>
+          <div>
+            <label for="techPin" class="tp-label">PIN</label>
+            <input id="techPin" class="tp-input" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required />
+          </div>
+          <button id="techLoginButton" type="submit" class="tp-btn tp-btn-primary">Entrar</button>
+          <div id="techLoginFeedback" class="tp-feedback"></div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <script src="./assets/js/tecnico-portal.js?v=20261209v1"></script>
+</body>
+</html>

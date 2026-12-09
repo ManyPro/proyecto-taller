@@ -41,16 +41,6 @@ const CompanySchema = new mongoose.Schema(
       default: {}
     },
 
-    bossPortal: {
-      enabled: { type: Boolean, default: false },
-      username: { type: String, default: '', trim: true, lowercase: true },
-      passwordHash: { type: String, default: '' },
-      allowedSupplierIds: {
-        type: [String],
-        default: []
-      }
-    },
-
     // Qué ve el cliente en el portal público (placa + teléfono)
     customerPortal: {
       showHistory: { type: Boolean, default: true },
@@ -92,7 +82,9 @@ const CompanySchema = new mongoose.Schema(
         contractType: { type: String, default: '', trim: true }, // Tipo de contrato
         receivesLaborCommission: { type: Boolean, default: true }, // Si gana % de mano de obra
         isAppointmentTechnician: { type: Boolean, default: false }, // Solo agenda citas
-        appointmentColor: { type: String, default: '#2563EB', trim: true } // Color fijo para agenda
+        appointmentColor: { type: String, default: '#2563EB', trim: true }, // Color fijo para agenda
+        portalUsername: { type: String, default: '', trim: true, lowercase: true },
+        pinHash: { type: String, default: '' }
       }],
       default: []
     },
