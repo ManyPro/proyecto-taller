@@ -103,6 +103,12 @@
     }
     .cl-switch input:checked + span { background: #2563eb; }
     .cl-switch input:checked + span::before { transform: translateX(22px); }
+    .dx-badge {
+      display: inline-flex; min-width: 1.25rem; height: 1.25rem; padding: 0 .4rem; margin-left: .45rem;
+      border-radius: 999px; background: #ef4444; color: #fff !important; font-size: .75rem; font-weight: 800;
+      align-items: center; justify-content: center;
+    }
+    .dx-badge[hidden] { display: none !important; }
   </style>
 </head>
 <body class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 min-h-screen">
@@ -174,6 +180,7 @@
           class="tab-button flex-1 px-6 py-3 font-medium text-slate-400 hover:text-slate-300 rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
         >
           Diagnósticos
+          <span id="dxPendingBadge" class="dx-badge" hidden>0</span>
         </button>
       </div>
     </div>
@@ -364,7 +371,7 @@
     </div>
   </div>
 
-  <script src="assets/js/clientes.js?v=20261209v1"></script>
+  <script src="assets/js/clientes.js?v=20261209v2"></script>
 </body>
 </html>
 

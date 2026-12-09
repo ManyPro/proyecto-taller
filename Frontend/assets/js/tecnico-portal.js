@@ -95,6 +95,7 @@
       setToken('');
       window.location.href = 'tecnico-login.html';
     });
+    document.getElementById('techBack')?.addEventListener('click', () => showTab('jobs'));
     document.body.classList.add('theme-light');
     document.body.dataset.theme = 'light';
     document.getElementById('tabJobs')?.addEventListener('click', () => showTab('jobs'));
@@ -119,8 +120,13 @@
     if (name === 'jobs') loadJobs();
     if (name === 'labor') {
       state.jobsView = false;
+      setBackVisible(true);
       loadLabor();
     }
+  }
+
+  function setBackVisible(show) {
+    document.getElementById('techBack')?.classList.toggle('hidden', !show);
   }
 
   function watchJobs() {
@@ -138,7 +144,8 @@
     if (!state.jobsView) return;
     const sales = data.sales || [];
     const signature = sales.map((sale) => `${sale.id}:${sale.progress || 'none'}`).join('|');
-    if (silent && signature === state.jobsSignature) return;
+    if (silent === true && signature === state.jobsSignature) return;
+    setBackVisible(false);
     state.jobsSignature = signature;
     if (!sales.length) {
       panel.innerHTML = '<p>No hay ventas abiertas.</p>';
@@ -188,13 +195,12 @@
     const panel = document.getElementById('jobsPanel');
     const locked = state.diagnosis?.status && state.diagnosis.status !== 'draft';
     const sale = state.sale || {};
+    setBackVisible(true);
     panel.innerHTML = `
-      <button type="button" id="backToJobs" class="tp-btn tp-btn-secondary" style="margin-bottom: 12px;">← Trabajos</button>
       <div class="tp-sheet">
       <h2 style="margin: 0 0 4px;">${escapeHtml(sale.plate || '')}</h2>
       <p style="margin: 0 0 12px;">${escapeHtml(sale.customer || '')} ${escapeHtml(sale.vehicle || '')}</p>
       ${state.diagnosis?.reviewNote ? `<p class="tp-feedback error">La empresa devolvió la planilla: ${escapeHtml(state.diagnosis.reviewNote)}</p>` : ''}
-      <p style="font-size:.9rem;color:#64748b;">Revisión general. A la vista, o como máximo una rueda o una bujía.</p>
       <label class="tp-label">Kilometraje
         <input id="sheetMileage" class="tp-input" type="number" min="0" ${locked ? 'disabled' : ''} value="${state.diagnosis?.mileage ?? sale.mileage ?? ''}" />
       </label>
@@ -226,7 +232,6 @@
       </div>
     `;
     renderReport(state.diagnosis?.report);
-    document.getElementById('backToJobs')?.addEventListener('click', loadJobs);
     document.getElementById('saveDraft')?.addEventListener('click', () => persist(false));
     document.getElementById('sendSheet')?.addEventListener('click', () => persist(true));
     document.getElementById('makeReport')?.addEventListener('click', makeReport);
@@ -308,26 +313,19 @@
     `;
   }
 
-  function printReport() {
-    const report = state.diagnosis?.report;
-    if (!report) {
+  async function printReport() {
+    if (!state.diagnosis?.report || !state.diagnosis?.id) {
       alert('Todavía no hay un reporte generado.');
       return;
     }
-    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escapeHtml(state.sale?.plate || 'Diagnóstico')}</title>
-      <style>body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{font-size:20px}h2{font-size:15px;border-bottom:2px solid #111}</style></head>
-      <body><h1>${escapeHtml(report.headline || 'Informe de diagnóstico')}</h1>
-      <p>${escapeHtml(state.sale?.plate || '')} · ${escapeHtml(report.vehicleLine || '')}</p>
-      ${(report.sections || []).map((section) => `<h2>${escapeHtml(section.title)} · ${escapeHtml(section.rating)}</h2><p>${escapeHtml(section.text || '')}</p>`).join('')}
-      <h2>Resumen</h2><p>${escapeHtml(report.summary || '')}</p>
-      ${state.diagnosis?.generalNote ? `<h2>Anotaciones</h2><p>${escapeHtml(state.diagnosis.generalNote)}</p>` : ''}
-      ${(report.recommendations || []).map((item) => `<p>• ${escapeHtml(item)}</p>`).join('')}
-      <script>window.onload=function(){window.print()}<\/script></body></html>`;
-    const win = window.open('', '_blank');
-    if (!win) return alert('Permite ventanas emergentes para imprimir.');
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
+    try {
+      const blob = await api(`/api/v1/technician/diagnosis/${state.diagnosis.id}/pdf`);
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+      alert(err.message || 'No se pudo abrir el PDF');
+    }
   }
 
   async function loadLabor() {
@@ -338,13 +336,16 @@
       const period = data.period
         ? `${dateLabel(data.period.startDate)} – ${dateLabel(data.period.endDate)}`
         : 'Sin período abierto';
+      const lines = (data.lines || []).map((line) => `<div class="tp-labor-row"><div>${escapeHtml(line.plate)} · #${escapeHtml(line.number || line.saleNumber || '-')} · ${escapeHtml(line.kind || line.itemName || '')}</div><strong>${money(line.share)}</strong></div>`).join('');
+      const payments = (data.payments || []).map((payment) => `<div class="tp-labor-row"><div>${dateLabel(payment.startDate)} – ${dateLabel(payment.endDate)} · ${escapeHtml(payment.status)}</div><strong>${money(payment.netTotal)}</strong><div style="margin-top:8px;"><button type="button" class="tp-btn tp-btn-secondary" data-pdf="${payment.id}">Ver comprobante</button></div></div>`).join('');
       panel.innerHTML = `
-        <h2 style="margin-top:0;">Período actual</h2>
-        <p>${escapeHtml(period)} · Acumulado de ventas cerradas: <strong>${money(data.total)}</strong></p>
-        ${(data.lines || []).map((line) => `<div class="tp-section">${escapeHtml(line.plate)} · #${escapeHtml(line.number || line.saleNumber || '-')} · ${escapeHtml(line.kind || line.itemName || '')}<br><strong>${money(line.share)}</strong></div>`).join('') || '<p>Todavía no hay mano de obra cerrada en este período.</p>'}
-        <h2>Pagos anteriores</h2>
-        ${(data.payments || []).map((payment) => `<div class="tp-section">${dateLabel(payment.startDate)} – ${dateLabel(payment.endDate)} · ${escapeHtml(payment.status)} · ${money(payment.netTotal)}
-          <div><button type="button" class="tp-btn tp-btn-secondary" data-pdf="${payment.id}">Ver comprobante</button></div></div>`).join('') || '<p>No hay pagos anteriores.</p>'}
+        <div class="tp-sheet">
+          <h2 style="margin-top:0;">Período actual</h2>
+          <p>${escapeHtml(period)} · Acumulado de ventas cerradas: <strong>${money(data.total)}</strong></p>
+          ${lines || '<p>Todavía no hay mano de obra cerrada en este período.</p>'}
+          <h2 style="margin-top:22px;">Pagos anteriores</h2>
+          ${payments || '<p>No hay pagos anteriores.</p>'}
+        </div>
       `;
       panel.querySelectorAll('[data-pdf]').forEach((button) => {
         button.addEventListener('click', () => openPdf(button.dataset.pdf));

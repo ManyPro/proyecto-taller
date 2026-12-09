@@ -4,296 +4,174 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>M&M - Cliente</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b" />
   <link rel="stylesheet" href="./assets/ui.css?v=20260339" />
-  <script src="./assets/js/theme-engine.js"></script>
-  <script src="./assets/js/modal-system.js"></script>
-  <meta name="description" content="Consulta el historial de servicios realizados a tu vehículo" />
-  <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
+  <link rel="stylesheet" href="./assets/css/pages/tecnico-portal.css?v=20261209v3" />
+  <script src="./assets/js/config.js"></script>
   <style>
-    /* Estilos para modo claro */
-    body.theme-light [class*="from-slate-900"][class*="via-slate-800"][class*="to-slate-900"],
-    body.theme-light [class*="bg-gradient-to-r"][class*="from-slate-900"] {
-      background: linear-gradient(to right, #e0f2fe, #dbeafe, #e0f2fe) !important;
+    body[data-page="cliente"] {
+      min-height: 100vh;
+      margin: 0;
+      background: linear-gradient(165deg, #e8f4fc 0%, #f8fafc 46%, #e2e8f0 100%);
+      color: #0f172a;
     }
-    body.theme-light [class*="bg-slate-800/50"],
-    body.theme-light [class*="bg-slate-800"][class*="/50"] {
-      background-color: rgba(224, 242, 254, 0.9) !important;
+    .cp-shell { width: min(1040px, calc(100% - 20px)); margin: 0 auto; padding: 14px 0 28px; }
+    .cp-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 14px; }
+    .cp-top h1 { margin: 0; font-size: 1.35rem; }
+    .cp-top p { margin: 2px 0 0; color: #64748b; font-size: .92rem; }
+    .cp-card {
+      background: #fff;
+      border-radius: 22px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, .06);
+      padding: 16px;
     }
-    body.theme-light [class*="bg-slate-800"]:not([class*="/"]):not([class*="hover"]):not([class*="from"]):not([class*="via"]):not([class*="to"]) {
-      background-color: #e0f2fe !important;
+    .cp-login { width: min(440px, 100%); margin: 18px auto 0; }
+    .cp-label { display: block; font-size: .82rem; font-weight: 700; margin-bottom: 6px; }
+    .cp-field { margin-bottom: 14px; }
+    .cp-input, #companySearch, #plate, #phonePassword {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid #dbe3ee;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 1rem;
+      background: #fff;
+      color: #0f172a;
     }
-    body.theme-light .text-white:not(.bg-blue-600):not(.bg-blue-700):not(.bg-green-600):not(.bg-green-700):not(.bg-red-600):not(.bg-red-700):not(.bg-yellow-600):not(.bg-yellow-700) {
-      color: #000000 !important;
+    .cp-help { margin: 6px 0 0; color: #64748b; font-size: .8rem; }
+    .cp-submit, .cp-tab, #logoutBtn {
+      border: 0;
+      border-radius: 999px;
+      font-weight: 700;
+      cursor: pointer;
     }
-    body.theme-light .text-slate-300,
-    body.theme-light .text-slate-400,
-    body.theme-light .text-slate-500,
-    body.theme-light .text-slate-600,
-    body.theme-light .text-slate-700,
-    body.theme-light .text-slate-800 {
-      color: #000000 !important;
+    .cp-submit { width: 100%; background: #2563eb; color: #fff; padding: 12px 16px; }
+    #loginError { margin-top: 12px; color: #b91c1c; font-size: .9rem; }
+    #companyDropdown {
+      margin-top: 8px;
+      background: #fff;
+      border: 1px solid #dbe3ee;
+      border-radius: 14px;
+      max-height: 240px;
+      overflow: auto;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, .08);
     }
-    body.theme-light input,
-    body.theme-light textarea,
-    body.theme-light select {
-      color: #000000 !important;
-      background-color: #ffffff !important;
+    #companyDropdown button { color: #0f172a; background: #fff; }
+    #selectedCompany:not(.hidden), #favoriteCompany:not(.hidden) {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: #eff6ff;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
     }
-    body.theme-light input::placeholder,
-    body.theme-light textarea::placeholder {
-      color: #666666 !important;
+    .cp-grid { display: grid; grid-template-columns: 1fr 1fr; }
+    .cp-fact { padding: 12px 8px; border-bottom: 1px solid #e2e8f0; }
+    .cp-fact span { display: block; color: #64748b; font-size: .75rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .cp-fact strong { display: block; margin-top: 4px; font-size: 1.05rem; }
+    .cp-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+    .cp-tab { background: #fff; color: #334155; padding: 12px 8px; box-shadow: 0 4px 14px rgba(15, 23, 42, .05); }
+    .cp-tab.cp-on { background: #2563eb; color: #fff; }
+    .cp-row { border-bottom: 1px solid #cbd5e1; padding: 14px 2px; }
+    .cp-row:last-child { border-bottom: 0; }
+    .cp-row-head, .cp-line { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+    .cp-muted { color: #64748b; font-size: .85rem; margin: 2px 0 0; }
+    .cp-lines { margin-top: 8px; }
+    .cp-empty { text-align: center; color: #64748b; padding: 28px 8px; }
+    .cp-report { border-bottom: 1px solid #cbd5e1; padding: 16px 0 18px; }
+    .cp-report:last-child { border-bottom: 0; }
+    .cp-report-top { display: grid; grid-template-columns: 148px 1fr; gap: 14px; align-items: start; }
+    .cp-pie { width: 120px; height: 120px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto; }
+    .cp-pie span { width: 72px; height: 72px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-weight: 800; font-size: 1.15rem; }
+    .cp-legend { list-style: none; margin: 10px 0 0; padding: 0; font-size: .85rem; }
+    .cp-legend li { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .cp-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+    .cp-sec { border-top: 1px solid #e2e8f0; padding: 12px 0; }
+    .cp-pill { border-radius: 999px; padding: 3px 10px; font-size: .75rem; font-weight: 800; }
+    .cp-note { margin: 6px 0 0; color: #475569; font-style: italic; }
+    .cp-recs { margin: 8px 0 0; padding-left: 18px; }
+    @media (max-width: 640px) {
+      .cp-report-top { grid-template-columns: 1fr; }
     }
-    
-    /* Animaciones suaves */
-    .fade-in {
-      animation: fadeIn 0.3s ease-in;
+    #logoutBtn { background: #fff; color: #0f172a; border: 1px solid #dbe3ee; padding: 10px 16px; }
+    @media (min-width: 768px) {
+      .cp-shell { width: min(1040px, calc(100% - 48px)); padding-top: 28px; }
+      .cp-card { padding: 22px 24px; }
+      .cp-top h1 { font-size: 1.6rem; }
     }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    
-    /* Efecto hover en cards */
-    .service-card {
-      transition: all 0.2s ease;
-    }
-    .service-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
-    }
-    
-    /* Scrollbar personalizado */
-    .custom-scrollbar::-webkit-scrollbar {
-      width: 8px;
-    }
-    .custom-scrollbar::-webkit-scrollbar-track {
-      background: rgba(51, 65, 85, 0.3);
-      border-radius: 4px;
-    }
-    .custom-scrollbar::-webkit-scrollbar-thumb {
-      background: rgba(148, 163, 184, 0.5);
-      border-radius: 4px;
-    }
-    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-      background: rgba(148, 163, 184, 0.7);
+    @media (min-width: 980px) {
+      .cp-grid { grid-template-columns: repeat(4, 1fr); }
+      .cp-fact { border-bottom: 0; border-right: 1px solid #e2e8f0; }
+      .cp-fact:last-child { border-right: 0; }
     }
   </style>
 </head>
-<body class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 min-h-screen">
-  <script src="assets/js/config.js"></script>
-  
-  <div class="container mx-auto px-4 py-6 max-w-3xl">
-    <!-- Header Mejorado -->
-    <div class="text-center mb-6 fade-in">
-      <div class="inline-block p-4 bg-blue-600/20 rounded-full mb-4">
-        <svg class="w-12 h-12 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
-        </svg>
+<body data-page="cliente" class="theme-light" data-theme="light">
+  <div class="cp-shell">
+    <div class="cp-top">
+      <div>
+        <h1>Tu vehículo</h1>
+        <p id="cpSubtitle">Placa y tu celular o cédula</p>
       </div>
-      <h1 class="text-3xl font-bold text-white mb-2">Tu vehículo</h1>
-      <p class="text-slate-300">Placa y los primeros 6 dígitos del celular</p>
+      <button id="logoutBtn" type="button" class="hidden">Salir</button>
     </div>
 
-    <!-- Login Form Mejorado -->
-    <div id="loginSection" class="max-w-md mx-auto fade-in">
-      <div class="bg-slate-800/70 backdrop-blur-sm rounded-xl shadow-2xl p-8 border border-slate-700/50">
-        <div class="text-center mb-6">
-          <h2 class="text-2xl font-bold text-white mb-2">🔐 Acceso Seguro</h2>
-          <p class="text-sm text-slate-400">Consulta tu información de manera segura</p>
+    <div id="loginSection">
+      <form id="loginForm" class="cp-card cp-login">
+        <div class="cp-field">
+          <label class="cp-label" for="companySearch">Taller</label>
+          <input id="companySearch" type="text" placeholder="Buscar taller" autocomplete="off" />
+          <div id="companyDropdown" class="hidden"></div>
+          <input type="hidden" id="companyId" name="companyId" />
+          <div id="selectedCompany" class="hidden">
+            <span id="selectedCompanyName"></span>
+            <button type="button" id="clearCompany">Cambiar</button>
+          </div>
+          <div id="favoriteCompany" class="hidden">
+            <span>Taller guardado</span>
+            <button type="button" id="removeFavorite">Quitar</button>
+          </div>
         </div>
-        <form id="loginForm" class="space-y-5">
-          <div>
-            <label for="companySelect" class="block text-sm font-medium text-slate-300 mb-2">
-              <span class="flex items-center gap-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>
-                </svg>
-                Seleccionar Taller
-              </span>
-            </label>
-            <div class="relative">
-              <input
-                type="text"
-                id="companySearch"
-                placeholder="Buscar taller por nombre..."
-                class="w-full px-4 py-3 bg-slate-900/70 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all pr-10"
-                autocomplete="off"
-              />
-              <svg class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-              </svg>
-            </div>
-            <div id="companyDropdown" class="hidden mt-2 bg-slate-800 border border-slate-600 rounded-lg shadow-xl max-h-60 overflow-y-auto custom-scrollbar">
-              <!-- Lista de talleres se cargará aquí -->
-            </div>
-            <input type="hidden" id="companyId" name="companyId" />
-            <div id="selectedCompany" class="hidden mt-2 p-2 bg-blue-600/20 border border-blue-500/50 rounded-lg flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-                </svg>
-                <span class="text-sm text-white font-medium" id="selectedCompanyName"></span>
-              </div>
-              <button type="button" id="clearCompany" class="text-blue-400 hover:text-blue-300 text-sm">Cambiar</button>
-            </div>
-            <div id="favoriteCompany" class="hidden mt-2 p-2 bg-yellow-600/20 border border-yellow-500/50 rounded-lg flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <svg class="w-4 h-4 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path>
-                </svg>
-                <span class="text-xs text-yellow-300">Taller favorito guardado</span>
-              </div>
-              <button type="button" id="removeFavorite" class="text-yellow-400 hover:text-yellow-300 text-xs">Eliminar</button>
-            </div>
-          </div>
-          <div>
-            <label for="plate" class="block text-sm font-medium text-slate-300 mb-2">
-              <span class="flex items-center gap-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-                </svg>
-                Placa del Vehículo
-              </span>
-            </label>
-            <input
-              type="text"
-              id="plate"
-              name="plate"
-              required
-              placeholder="ABC123"
-              maxlength="6"
-              autocomplete="on"
-              class="w-full px-4 py-3 bg-slate-900/70 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all uppercase font-semibold tracking-wider"
-              style="text-transform: uppercase;"
-            />
-          </div>
-          <div>
-            <label for="phonePassword" class="block text-sm font-medium text-slate-300 mb-2">
-              <span class="flex items-center gap-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-                </svg>
-                Contraseña
-              </span>
-            </label>
-            <input
-              type="password"
-              id="phonePassword"
-              name="phonePassword"
-              required
-              placeholder="123456"
-              maxlength="6"
-              pattern="[0-9]{6}"
-              class="w-full px-4 py-3 bg-slate-900/70 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all text-center text-2xl tracking-widest font-mono"
-            />
-            <p class="text-xs text-slate-400 mt-1.5 flex items-center gap-1">
-              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-              </svg>
-              Ingresa los primeros 6 dígitos de tu número de celular registrado
-            </p>
-          </div>
-          <button
-            type="submit"
-            class="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold py-3.5 px-4 rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-800 shadow-lg hover:shadow-xl transform hover:scale-[1.02]"
-          >
-            <span class="flex items-center justify-center gap-2">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-              </svg>
-              Consultar Servicios
-            </span>
-          </button>
-        </form>
-        <div id="loginError" class="mt-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-300 text-sm text-center hidden fade-in"></div>
-      </div>
+        <div class="cp-field">
+          <label class="cp-label" for="plate">Placa</label>
+          <input id="plate" name="plate" type="text" required maxlength="6" placeholder="ABC123" autocomplete="on" style="text-transform: uppercase;" />
+        </div>
+        <div class="cp-field">
+          <label class="cp-label" for="phonePassword">Celular o cédula</label>
+          <input id="phonePassword" name="phonePassword" type="text" inputmode="numeric" required maxlength="15" placeholder="3001234567" autocomplete="off" />
+          <p class="cp-help">Escribe el celular completo o tu número de cédula. También sirven los primeros 6 dígitos del celular.</p>
+        </div>
+        <button class="cp-submit" type="submit">Entrar</button>
+        <div id="loginError" class="hidden"></div>
+      </form>
     </div>
 
-    <!-- Content Section (hidden initially) -->
     <div id="contentSection" class="hidden">
-      <!-- Vehicle Info Card Mejorado -->
-      <div class="bg-gradient-to-br from-slate-800/80 to-slate-900/80 backdrop-blur-sm rounded-xl shadow-2xl p-6 mb-6 border border-slate-700/50 fade-in">
-        <div class="flex items-center gap-3 mb-4">
-          <div class="p-2 bg-blue-600/20 rounded-lg">
-            <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
-            </svg>
-          </div>
-          <h2 class="text-2xl font-bold text-white">Información del Vehículo</h2>
-        </div>
-        <div id="vehicleInfo" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <!-- Vehicle info will be populated here -->
+      <div class="cp-card">
+        <div id="vehicleInfo" class="cp-grid"></div>
+      </div>
+      <div class="cp-tabs">
+        <button id="tabServices" type="button" class="cp-tab cp-on">Historial</button>
+        <button id="tabDiagnostics" type="button" class="cp-tab">Hojas de diagnóstico</button>
+      </div>
+      <div id="servicesTab" class="cp-card">
+        <h2 style="margin: 0 0 4px;">Historial</h2>
+        <div id="servicesList"></div>
+        <div id="noServices" class="cp-empty hidden">
+          <p>Este vehículo todavía no tiene visitas registradas.</p>
         </div>
       </div>
-
-      <!-- Tabs Mejorados -->
-      <div class="mb-6 fade-in">
-        <div class="flex flex-col sm:flex-row gap-1 bg-slate-800/50 rounded-lg p-1 border border-slate-700/50">
-          <button
-            id="tabServices"
-            class="tab-button flex-1 px-4 py-3 font-medium text-slate-300 bg-blue-600 rounded-lg transition-all duration-200"
-          >
-            Historial
-          </button>
-          <button
-            id="tabDiagnostics"
-            class="tab-button flex-1 px-4 py-3 font-medium text-slate-400 hover:text-slate-300 rounded-lg transition-all duration-200"
-          >
-            Hojas de diagnóstico
-          </button>
+      <div id="diagnosticsTab" class="cp-card hidden">
+        <h2 style="margin: 0 0 4px;">Hojas de diagnóstico</h2>
+        <div id="diagnosticsList"></div>
+        <div id="noDiagnostics" class="cp-empty hidden">
+          <p>Cuando el taller publique un diagnóstico, aparece aquí por kilometraje.</p>
         </div>
-      </div>
-
-      <!-- Services History Tab Mejorado -->
-      <div id="servicesTab" class="tab-content fade-in">
-        <div class="bg-slate-800/70 backdrop-blur-sm rounded-xl shadow-xl p-6 border border-slate-700/50">
-          <div class="flex items-center gap-3 mb-6">
-            <div class="p-2 bg-blue-600/20 rounded-lg">
-              <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path>
-              </svg>
-            </div>
-            <h3 class="text-xl font-bold text-white">Historial</h3>
-          </div>
-          <div id="servicesList" class="space-y-4 custom-scrollbar">
-            <!-- Services will be populated here -->
-          </div>
-          <div id="noServices" class="text-center py-12 text-slate-400 hidden">
-            <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-            </svg>
-            <p class="text-lg font-medium">No se encontraron servicios registrados</p>
-            <p class="text-sm mt-2">Este vehículo aún no tiene servicios registrados en el sistema.</p>
-          </div>
-        </div>
-      </div>
-
-      <div id="diagnosticsTab" class="tab-content hidden fade-in">
-        <div class="bg-slate-800/70 backdrop-blur-sm rounded-xl shadow-xl p-4 sm:p-6 border border-slate-700/50">
-          <h3 class="text-xl font-bold text-white mb-4">Hojas de diagnóstico</h3>
-          <div id="diagnosticsList" class="space-y-3"></div>
-          <div id="noDiagnostics" class="text-center py-10 text-slate-400 hidden">
-            <p class="text-lg font-medium">No hay hojas publicadas</p>
-            <p class="text-sm mt-2">Cuando el taller publique un diagnóstico, aparece aquí por kilometraje.</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Logout Button Mejorado -->
-      <div class="text-center mt-8 fade-in">
-        <button
-          id="logoutBtn"
-          class="bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-semibold py-3 px-8 rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl transform hover:scale-105 flex items-center gap-2 mx-auto"
-        >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
-          </svg>
-          Cerrar Sesión
-        </button>
       </div>
     </div>
   </div>
-
-  <script type="module" src="assets/js/cliente.js?v=20261209c"></script>
+  <script type="module" src="assets/js/cliente.js?v=20261209e"></script>
 </body>
 </html>

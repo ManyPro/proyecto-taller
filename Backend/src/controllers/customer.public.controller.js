@@ -9,6 +9,7 @@ import { logger } from '../lib/logger.js';
 import { sanitizeCustomerPortalConfig } from '../lib/customerPortal.js';
 import { dataCompanyIdOf } from '../lib/technicianAccess.js';
 import { buildDiagnosisPdf } from '../lib/customerDiagnosisPdf.js';
+import { conditionScore, pairReportSections } from '../lib/diagnosisScore.js';
 
 const LOGIN_FAILS = new Map();
 const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
@@ -40,6 +41,21 @@ function recordLoginFail(key) {
     return;
   }
   row.count += 1;
+}
+
+function onlyDigits(value) {
+  return String(value || '').replace(/\D/g, '');
+}
+
+function customerKeyMatches(profile, typedRaw) {
+  const typed = onlyDigits(typedRaw);
+  if (typed.length < 6) return false;
+  const phone = onlyDigits(profile?.customer?.phone);
+  const idNumber = onlyDigits(profile?.identificationNumber || profile?.customer?.idNumber);
+  if (idNumber.length >= 6 && typed === idNumber) return true;
+  if (!phone) return false;
+  const local = phone.length > 10 ? phone.slice(-10) : phone;
+  return typed === phone || typed === local || typed === phone.slice(0, 6) || typed === local.slice(0, 6);
 }
 
 function signCustomer(companyId, plate) {
@@ -132,9 +148,7 @@ export const authenticateCustomer = async (req, res) => {
       companyId,
       plate: plateUpper
     });
-    const customerPhone = String(profile?.customer?.phone || '').trim();
-    const phoneFirst6 = customerPhone.length >= 6 ? customerPhone.substring(0, 6) : '';
-    if (!profile || phoneFirst6 !== phonePasswordStr) {
+    if (!profile || !customerKeyMatches(profile, phonePasswordStr)) {
       recordLoginFail(failKey);
       return res.status(401).json({ error: 'Placa o contraseña incorrecta' });
     }
@@ -745,7 +759,7 @@ export const listCustomerDiagnostics = async (req, res) => {
       plate,
       status: 'published',
       'report.generatedAt': { $ne: null }
-    }).select('mileage publishedAt report.headline report.vehicleLine').lean();
+    }).lean();
 
     rows.sort((a, b) => {
       const kmA = Number.isFinite(Number(a.mileage)) ? Number(a.mileage) : -1;
@@ -755,13 +769,23 @@ export const listCustomerDiagnostics = async (req, res) => {
     });
 
     res.json({
-      diagnostics: rows.map((row) => ({
-        id: String(row._id),
-        mileage: row.mileage ?? null,
-        publishedAt: row.publishedAt || null,
-        headline: row.report?.headline || 'Diagnóstico',
-        vehicleLine: row.report?.vehicleLine || ''
-      }))
+      diagnostics: rows.map((row) => {
+        const sections = pairReportSections(row.report?.sections, row.sections);
+        const scoredFrom = (row.sections || []).some((section) => section?.rating) ? row.sections : sections;
+        return {
+          id: String(row._id),
+          mileage: row.mileage ?? null,
+          publishedAt: row.publishedAt || null,
+          technicianName: portal.showTechnician === false ? '' : (row.technicianName || ''),
+          headline: row.report?.headline || 'Diagnóstico',
+          vehicleLine: row.report?.vehicleLine || '',
+          summary: row.report?.summary || '',
+          recommendations: row.report?.recommendations || [],
+          generalNote: row.generalNote || '',
+          sections,
+          score: conditionScore(scoredFrom)
+        };
+      })
     });
   } catch (error) {
     logger.error('[customer.public.diagnostics] Error', { error: error.message, stack: error.stack });
@@ -793,7 +817,10 @@ export const downloadCustomerDiagnosis = async (req, res) => {
       plate,
       mileage: diagnosis.mileage,
       publishedAt: diagnosis.publishedAt,
-      report: diagnosis.report
+      technicianName: portal.showTechnician === false ? '' : diagnosis.technicianName,
+      report: diagnosis.report,
+      sections: diagnosis.sections,
+      generalNote: diagnosis.generalNote
     });
     const km = Number.isFinite(Number(diagnosis.mileage)) ? `${Number(diagnosis.mileage)}km` : 'sin-km';
     const filename = `diagnostico-${plate}-${km}.pdf`;
