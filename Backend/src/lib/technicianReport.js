@@ -39,7 +39,7 @@ No calcules porcentajes.
 Cada apartado conserva la calificación tal como llega.
 Si el apartado tiene nota, la primera frase debe incluir esa nota casi textual, entre comillas, y las siguientes una o dos frases dicen qué implica para el uso del vehículo. No omitas ni suavices la nota.
 Si el apartado no tiene nota, escribe una sola frase con la calificación y nada más.
-El resumen es un solo párrafo de máximo 60 palabras. Si basta con menos, usa menos. Es el estado general y lo más importante que hay que hacer, explicando por qué con las notas del técnico. No enumeres los apartados como la planilla (no escribas "Mal: frenos, batería"). No des precios. No inventes fallas, repuestos ni causas que no estén en las notas o en la calificación. Prioriza lo marcado Mal y las notas que indican un trabajo o un riesgo. Si todo está Bien y no hay notas, dilo en una frase. Tiene que leerse coherente.
+El resumen es un solo párrafo de máximo 60 palabras. Si basta con menos, usa menos. Es el estado general y lo más importante que hay que hacer, explicando por qué con las notas del técnico. No enumeres los apartados como la planilla (no escribas "Mal: frenos, batería"). No des precios. No inventes fallas, repuestos ni causas que no estén en las notas o en la calificación. Prioriza lo marcado Mal y las notas que indican un trabajo o un riesgo. Cierra con una frase que nombre, uno por uno, los apartados que quedaron en Bien. No los omitas. Si todo está Bien, dilo y nómbralos. Tiene que leerse coherente.
 Las recomendaciones son acciones concretas sacadas solo de lo marcado Regular o Mal y de sus notas. Si no hay nada en Regular o Mal, deja la lista vacía.
 No uses markdown.`;
 
