@@ -8,13 +8,16 @@ const API_BASE = (typeof window !== 'undefined' && window.BACKEND_URL) ? window.
 const state = {
   companyId: null,
   plate: null,
-  phonePassword: null,
+  token: null,
+  portal: {},
   customer: null,
   servicesHistory: [],
-  schedule: null,
+  diagnostics: [],
   companies: [],
   filteredCompanies: []
 };
+
+const SESSION_KEY = 'taller.customer.session';
 
 // Clave base para localStorage del taller favorito (por placa)
 const FAVORITE_COMPANY_KEY_PREFIX = 'cliente_favorite_company_';
@@ -301,15 +304,15 @@ async function authenticateCustomer(companyId, plate, phonePassword) {
 }
 
 // Obtener servicios del vehículo
-async function getVehicleServices(companyId, plate, phonePassword) {
+function authHeaders() {
+  return state.token ? { Authorization: `Bearer ${state.token}` } : {};
+}
+
+async function getVehicleServices(companyId) {
   try {
     const response = await fetch(
-      `${API_BASE}/api/v1/public/customer/${companyId}/services?plate=${encodeURIComponent(plate)}`,
-      {
-        headers: {
-          'X-Phone-Password': phonePassword
-        }
-      }
+      `${API_BASE}/api/v1/public/customer/${companyId}/services`,
+      { headers: authHeaders() }
     );
 
     const data = await response.json();
@@ -357,8 +360,7 @@ function renderVehicleInfo(vehicle, plate) {
   const plateValue = plate || state.plate || vehicle?.plate || '-';
   
   // Obtener kilometraje con prioridad: schedule > vehicle > guardado
-  const savedMileage = getSavedMileage(plateValue !== '-' ? plateValue : state.plate);
-  const currentMileage = state.schedule?.currentMileage || vehicle?.currentMileage || savedMileage || null;
+  const currentMileage = vehicle?.currentMileage || vehicle?.mileage || null;
 
   const infoCards = [
     {
@@ -390,10 +392,10 @@ function renderVehicleInfo(vehicle, plate) {
     },
     {
       icon: `<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>`,
-      label: 'Kilometraje',
-      value: currentMileage,
+      label: 'Último km',
+      value: currentMileage ? formatNumber(currentMileage) + ' km' : 'Sin registro',
       color: 'yellow',
-      editable: true,
+      editable: false,
       bgColorClass: 'bg-yellow-600/20',
       textColorClass: 'text-yellow-400',
       borderColorClass: 'border-yellow-500/50',
@@ -478,6 +480,12 @@ function renderServicesHistory(servicesHistory) {
   const noServices = document.getElementById('noServices');
   
   if (!container) return;
+
+  if (state.portal?.showHistory === false) {
+    container.innerHTML = '<p class="text-slate-300">El taller no comparte el historial.</p>';
+    if (noServices) noServices.classList.add('hidden');
+    return;
+  }
 
   if (!servicesHistory || servicesHistory.length === 0) {
     container.innerHTML = '';
@@ -1044,8 +1052,11 @@ async function handleLogin(e) {
     
     state.companyId = companyId;
     state.plate = plate;
-    state.phonePassword = phonePassword;
+    state.token = authResult.token || '';
     state.customer = authResult.customer;
+    state.portal = authResult.portal || {};
+    if (phonePasswordInput) phonePasswordInput.value = '';
+    saveSession();
 
     // Ocultar formulario de login
     const loginSection = document.getElementById('loginSection');
@@ -1057,28 +1068,10 @@ async function handleLogin(e) {
     // Renderizar información del vehículo (incluyendo placa)
     renderVehicleInfo(state.customer.vehicle, state.plate);
 
-    state.portal = authResult.portal || {};
-    const tabSchedule = document.getElementById('tabSchedule');
-    const scheduleTab = document.getElementById('scheduleTab');
-    if (tabSchedule) tabSchedule.classList.add('hidden');
-    if (scheduleTab) scheduleTab.classList.add('hidden');
-
-    // Cargar servicios (siempre disponible)
+    applyPortalTabs();
+    showCustomerTab('services');
     await loadServices();
-    
-    // Asegurar que la pestaña de servicios esté activa después de cargar
-    const tabServices = document.getElementById('tabServices');
-    const servicesTab = document.getElementById('servicesTab');
-    if (tabServices && servicesTab) {
-      tabServices.classList.remove('text-slate-400', 'hover:text-slate-300');
-      tabServices.classList.add('text-slate-300', 'bg-blue-600');
-      if (tabSchedule && !tabSchedule.classList.contains('hidden')) {
-        tabSchedule.classList.remove('text-slate-300', 'bg-blue-600');
-        tabSchedule.classList.add('text-slate-400', 'hover:text-slate-300');
-      }
-      servicesTab.classList.remove('hidden');
-      if (scheduleTab) scheduleTab.classList.add('hidden');
-    }
+    await loadDiagnostics();
   } catch (error) {
     showError(error.message || 'Error al autenticar. Verifica tus datos.');
   }
@@ -1087,10 +1080,16 @@ async function handleLogin(e) {
 // Cargar servicios
 async function loadServices() {
   try {
-    const data = await getVehicleServices(state.companyId, state.plate, state.phonePassword);
+    const data = await getVehicleServices(state.companyId);
+    if (data.portal) state.portal = data.portal;
     state.servicesHistory = data.servicesHistory || [];
     renderServicesHistory(state.servicesHistory);
   } catch (error) {
+    if (/sesión/i.test(error.message || '')) {
+      handleLogout();
+      showError(error.message);
+      return;
+    }
     console.error('Error loading services:', error);
     const container = document.getElementById('servicesList');
     const noServices = document.getElementById('noServices');
@@ -1160,56 +1159,143 @@ async function loadSchedule() {
   }
 }
 
-// Manejar cambio de tabs
-function setupTabs() {
-  const tabServices = document.getElementById('tabServices');
-  const tabSchedule = document.getElementById('tabSchedule');
-  const servicesTab = document.getElementById('servicesTab');
-  const scheduleTab = document.getElementById('scheduleTab');
-
-  function switchTab(tab) {
-    // Actualizar botones
-    [tabServices, tabSchedule].forEach(btn => {
-      if (btn) {
-        btn.classList.remove('text-slate-300', 'border-blue-500');
-        btn.classList.add('text-slate-400', 'border-transparent');
-      }
-    });
-    
-    if (tab === 'services') {
-      if (tabServices) {
-        tabServices.classList.remove('text-slate-400', 'border-transparent');
-        tabServices.classList.add('text-slate-300', 'border-blue-500');
-      }
-      if (servicesTab) servicesTab.classList.remove('hidden');
-      if (scheduleTab) scheduleTab.classList.add('hidden');
-    } else {
-      if (tabSchedule) {
-        tabSchedule.classList.remove('text-slate-400', 'border-transparent');
-        tabSchedule.classList.add('text-slate-300', 'border-blue-500');
-      }
-      if (servicesTab) servicesTab.classList.add('hidden');
-      if (scheduleTab) scheduleTab.classList.remove('hidden');
-    }
-  }
-
-  if (tabServices) {
-    tabServices.addEventListener('click', () => switchTab('services'));
-  }
-  
-  if (tabSchedule) {
-    tabSchedule.addEventListener('click', () => switchTab('schedule'));
+async function restoreCustomerSession() {
+  const raw = sessionStorage.getItem(SESSION_KEY);
+  if (!raw) return;
+  try {
+    const saved = JSON.parse(raw);
+    if (!saved?.token || !saved.companyId || !saved.customer) return;
+    state.token = saved.token;
+    state.companyId = saved.companyId;
+    state.plate = saved.plate;
+    state.customer = saved.customer;
+    state.portal = saved.portal || {};
+    document.getElementById('loginSection')?.classList.add('hidden');
+    document.getElementById('contentSection')?.classList.remove('hidden');
+    renderVehicleInfo(state.customer.vehicle || {}, state.plate);
+    applyPortalTabs();
+    showCustomerTab('services');
+    await loadServices();
+    await loadDiagnostics();
+  } catch {
+    sessionStorage.removeItem(SESSION_KEY);
   }
 }
 
-// Manejar logout
+function saveSession() {
+  if (!state.token) return;
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+    token: state.token,
+    companyId: state.companyId,
+    plate: state.plate,
+    customer: state.customer,
+    portal: state.portal
+  }));
+}
+
+function applyPortalTabs() {
+  const tab = document.getElementById('tabDiagnostics');
+  if (!tab) return;
+  tab.classList.toggle('hidden', state.portal?.showDiagnostics === false);
+}
+
+function showCustomerTab(name) {
+  const servicesBtn = document.getElementById('tabServices');
+  const diagnosticsBtn = document.getElementById('tabDiagnostics');
+  const servicesTab = document.getElementById('servicesTab');
+  const diagnosticsTab = document.getElementById('diagnosticsTab');
+  const showDiagnostics = name === 'diagnostics' && state.portal?.showDiagnostics !== false;
+  [servicesBtn, diagnosticsBtn].forEach((btn) => {
+    if (!btn) return;
+    btn.classList.remove('text-slate-300', 'bg-blue-600');
+    btn.classList.add('text-slate-400');
+  });
+  const active = showDiagnostics ? diagnosticsBtn : servicesBtn;
+  if (active) {
+    active.classList.add('text-slate-300', 'bg-blue-600');
+    active.classList.remove('text-slate-400');
+  }
+  if (servicesTab) servicesTab.classList.toggle('hidden', showDiagnostics);
+  if (diagnosticsTab) diagnosticsTab.classList.toggle('hidden', !showDiagnostics);
+}
+
+async function loadDiagnostics() {
+  const list = document.getElementById('diagnosticsList');
+  const empty = document.getElementById('noDiagnostics');
+  if (!list) return;
+  if (state.portal?.showDiagnostics === false) {
+    list.innerHTML = '';
+    if (empty) empty.classList.add('hidden');
+    return;
+  }
+  try {
+    const response = await fetch(`${API_BASE}/api/v1/public/customer/${state.companyId}/diagnostics`, {
+      headers: authHeaders()
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'No se pudieron cargar las hojas');
+    state.diagnostics = data.diagnostics || [];
+    if (!state.diagnostics.length) {
+      list.innerHTML = '';
+      if (empty) empty.classList.remove('hidden');
+      return;
+    }
+    if (empty) empty.classList.add('hidden');
+    list.innerHTML = state.diagnostics.map((sheet) => `
+      <article class="bg-slate-900/50 border border-slate-700/50 rounded-lg p-4">
+        <p class="text-lg font-bold text-white">${sheet.mileage != null ? formatNumber(sheet.mileage) + ' km' : 'Sin km'}</p>
+        <p class="text-sm text-slate-300 mt-1">${escapeHtml(sheet.headline || 'Diagnóstico')}</p>
+        <p class="text-xs text-slate-400 mt-1">${sheet.publishedAt ? formatDate(sheet.publishedAt) : ''}</p>
+        <button type="button" data-download="${escapeHtml(sheet.id)}" data-km="${sheet.mileage ?? ''}" class="mt-3 w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg">Descargar PDF</button>
+      </article>
+    `).join('');
+    list.querySelectorAll('[data-download]').forEach((button) => {
+      button.addEventListener('click', () => downloadDiagnosis(button.getAttribute('data-download'), button.getAttribute('data-km')));
+    });
+  } catch (error) {
+    list.innerHTML = `<p class="text-red-300 text-sm">${escapeHtml(error.message || 'Error al cargar las hojas')}</p>`;
+    if (empty) empty.classList.add('hidden');
+  }
+}
+
+async function downloadDiagnosis(id, mileage) {
+  const response = await fetch(`${API_BASE}/api/v1/public/customer/${state.companyId}/diagnostics/${encodeURIComponent(id)}/pdf`, {
+    headers: authHeaders()
+  });
+  if (!response.ok) {
+    let message = 'No se pudo descargar la hoja';
+    try {
+      const data = await response.json();
+      message = data.error || message;
+    } catch { /* el error puede venir como PDF vacío */ }
+    showError(message);
+    return;
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `diagnostico-${state.plate || 'vehiculo'}-${mileage || 'km'}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function setupTabs() {
+  document.getElementById('tabServices')?.addEventListener('click', () => showCustomerTab('services'));
+  document.getElementById('tabDiagnostics')?.addEventListener('click', () => showCustomerTab('diagnostics'));
+}
+
 function handleLogout() {
   state.companyId = null;
   state.plate = null;
-  state.phonePassword = null;
+  state.token = null;
+  state.portal = {};
   state.customer = null;
   state.servicesHistory = [];
-  state.schedule = null;
+  state.diagnostics = [];
+  sessionStorage.removeItem(SESSION_KEY);
 
   const loginSection = document.getElementById('loginSection');
   const contentSection = document.getElementById('contentSection');
@@ -1359,6 +1445,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Cargar lista de talleres
   await loadCompanies();
+  await restoreCustomerSession();
   
   // Verificar si hay companyId en la URL
   const urlParams = new URLSearchParams(window.location.search);

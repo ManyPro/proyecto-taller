@@ -1,28 +1,24 @@
 import { Router } from 'express';
+import { authCustomer } from '../middlewares/auth.js';
 import {
   listCompanies,
   authenticateCustomer,
   getVehicleServices,
   getVehicleServiceSchedule,
-  updateVehicleServiceSchedule
+  updateVehicleServiceSchedule,
+  listCustomerDiagnostics,
+  downloadCustomerDiagnosis
 } from '../controllers/customer.public.controller.js';
 
 const router = Router();
 
-// Listar talleres disponibles (público, sin companyId)
 router.get('/companies', listCompanies);
-
-// Autenticación de cliente
 router.post('/:companyId/auth', authenticateCustomer);
-
-// Obtener servicios realizados
-router.get('/:companyId/services', getVehicleServices);
-
-// Obtener planilla de servicios por kilometraje
-router.get('/:companyId/schedule', getVehicleServiceSchedule);
-
-// Actualizar planilla de servicios por kilometraje
-router.put('/:companyId/schedule', updateVehicleServiceSchedule);
+router.get('/:companyId/services', authCustomer, getVehicleServices);
+router.get('/:companyId/diagnostics', authCustomer, listCustomerDiagnostics);
+router.get('/:companyId/diagnostics/:id/pdf', authCustomer, downloadCustomerDiagnosis);
+router.get('/:companyId/schedule', authCustomer, getVehicleServiceSchedule);
+router.put('/:companyId/schedule', authCustomer, updateVehicleServiceSchedule);
 
 export default router;
 

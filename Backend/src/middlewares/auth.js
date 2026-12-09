@@ -27,7 +27,7 @@ export function authCompany(req, res, next) {
       return res.status(401).json({ error: 'Missing Bearer token' });
     }
     const payload = jwt.verify(token, process.env.JWT_SECRET);
-    if (payload?.kind === 'boss' || payload?.kind === 'technician') {
+    if (payload?.kind === 'boss' || payload?.kind === 'technician' || payload?.kind === 'customer') {
       logger.warn('[authCompany] Restricted token rejected on company route', { path: req.path, method: req.method, kind: payload?.kind, companyId: payload.companyId });
       return res.status(403).json({ error: 'Este acceso no puede usar las rutas de la empresa' });
     }
@@ -63,6 +63,28 @@ export function authTechnician(req, res, next) {
   } catch (err) {
     logger.warn('[authTechnician] Invalid token', { path: req.path, method: req.method, error: err?.message });
     return res.status(401).json({ error: 'Invalid token' });
+  }
+}
+
+export function authCustomer(req, res, next) {
+  try {
+    const token = parseBearer(req);
+    if (!token) return res.status(401).json({ error: 'Inicia sesión de nuevo' });
+    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    if (payload?.kind !== 'customer' || payload?.role !== 'customer' || !payload?.companyId || !payload?.plate) {
+      return res.status(403).json({ error: 'Acceso de cliente inválido' });
+    }
+    if (String(req.params.companyId || '') !== String(payload.companyId)) {
+      return res.status(403).json({ error: 'Acceso de cliente inválido' });
+    }
+    req.customer = {
+      companyId: String(payload.companyId),
+      plate: String(payload.plate).trim().toUpperCase()
+    };
+    next();
+  } catch (err) {
+    logger.warn('[authCustomer] Invalid token', { path: req.path, method: req.method, error: err?.message });
+    return res.status(401).json({ error: 'La sesión expiró. Entra de nuevo.' });
   }
 }
 
