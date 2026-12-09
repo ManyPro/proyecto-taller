@@ -1129,12 +1129,10 @@ function renderDiagnosisSheet(sheet) {
           <strong>${escapeHtml(section.title || 'Apartado')}</strong>
           <span class="cp-pill" style="background:${tone.bg};color:${tone.fg}">${escapeHtml(section.rating || 'Sin marca')}</span>
         </div>
-        <p style="margin:8px 0 0;">${escapeHtml(section.text || 'Sin comentario adicional.')}</p>
-        ${section.note ? `<p class="cp-note">Nota del técnico: “${escapeHtml(section.note)}”</p>` : ''}
+        ${section.note ? `<p class="cp-note">${escapeHtml(section.note)}</p>` : ''}
       </div>
     `;
   }).join('');
-  const recommendations = (sheet.recommendations || []).filter(Boolean);
   return `
     <article class="cp-report">
       <div class="cp-report-top">
@@ -1160,7 +1158,6 @@ function renderDiagnosisSheet(sheet) {
       </div>
       ${sections}
       ${sheet.generalNote ? `<div class="cp-sec"><strong>Anotaciones</strong><p class="cp-note">${escapeHtml(sheet.generalNote)}</p></div>` : ''}
-      ${recommendations.length ? `<div class="cp-sec"><strong>Qué conviene hacer</strong><ol class="cp-recs">${recommendations.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ol></div>` : ''}
     </article>
   `;
 }

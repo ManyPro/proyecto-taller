@@ -1,16 +1,23 @@
 import PDFDocument from 'pdfkit';
 import { conditionScore, pairReportSections } from './diagnosisScore.js';
 
-const NAVY = '#0f2744';
-const INK = '#0f172a';
-const MUTED = '#475569';
-const LINE = '#e2e8f0';
+const INK = '#000000';
+const MUTED = '#334155';
+const HAIRLINE = '#e2e8f0';
+const GOLD = '#CC9917';
 const GREEN = '#15803d';
 const AMBER = '#d97706';
 const RED = '#dc2626';
 
+const cm = (value) => (value * 72) / 2.54;
+const MARGIN = cm(2.2);
+
 function clean(value) {
   return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function isCasaRenault(companyName) {
+  return /casa\s*renault/i.test(clean(companyName));
 }
 
 function tone(rating) {
@@ -24,7 +31,45 @@ function tone(rating) {
 function dateLabel(value) {
   const date = value ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('es-CO', { day: '2-digit', month: 'long', year: 'numeric' });
+  return date.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function textWidth(doc) {
+  return doc.page.width - MARGIN * 2;
+}
+
+function drawLetterhead(doc, companyName, compact) {
+  const left = MARGIN;
+  const right = doc.page.width - MARGIN;
+  const casa = isCasaRenault(companyName);
+  let y = compact ? cm(1.4) : cm(2);
+
+  doc.fillColor(INK);
+  if (casa && !compact) {
+    doc.font('Helvetica-Bold').fontSize(21).text('CASA RENAULT H&H', left, y, { lineBreak: false });
+    y += 26;
+    doc.font('Helvetica').fontSize(11);
+    const lines = [
+      'NIT 900445241-3',
+      'Calle 69A No. 87-39 · Bogotá, D. C.',
+      'Tel. 301 205 9320 · casarenault32@gmail.com'
+    ];
+    for (const line of lines) {
+      doc.text(line, left, y, { lineBreak: false });
+      y += 14;
+    }
+    y = y - 14 + 11 + cm(0.6);
+  } else {
+    const title = casa ? 'CASA RENAULT H&H' : (clean(companyName) || 'Taller');
+    doc.font('Helvetica-Bold').fontSize(compact ? 12 : 21).text(title, left, y, { lineBreak: false });
+    y += (compact ? 18 : 28) + cm(0.4);
+  }
+
+  doc.save();
+  doc.moveTo(left, y).lineTo(right, y).lineWidth(2).strokeColor(GOLD).stroke();
+  doc.restore();
+  doc.y = y + 16;
+  doc.fillColor(INK);
 }
 
 function sliceWedge(doc, cx, cy, radius, start, end, color) {
@@ -61,25 +106,13 @@ function drawPie(doc, cx, cy, radius, score) {
   }
   doc.circle(cx, cy, radius * 0.62).fill('#ffffff');
   doc.fillColor(INK).font('Helvetica-Bold').fontSize(16);
-  doc.text(score.total ? `${score.score}%` : '—', cx - 28, cy - 12, { width: 56, align: 'center', lineBreak: false });
-  doc.fillColor(MUTED).font('Helvetica').fontSize(8);
-  doc.text('estado', cx - 28, cy + 6, { width: 56, align: 'center', lineBreak: false });
+  doc.text(score.total ? `${score.score}%` : '—', cx - 28, cy - 8, { width: 56, align: 'center', lineBreak: false });
 }
 
-function drawContinuation(doc, plate) {
-  doc.save();
-  doc.rect(0, 0, doc.page.width, 28).fill(NAVY);
-  doc.fillColor('#ffffff').font('Helvetica').fontSize(9);
-  doc.text(`${clean(plate) || 'Vehículo'} · Diagnóstico`, 40, 10, { lineBreak: false });
-  doc.restore();
-  doc.y = 44;
-  doc.fillColor(INK);
-}
-
-function ensure(doc, height, plate) {
-  if (doc.y + height <= doc.page.height - 46) return;
+function ensure(doc, height, companyName) {
+  if (doc.y + height <= doc.page.height - cm(1.8)) return;
   doc.addPage();
-  drawContinuation(doc, plate);
+  drawLetterhead(doc, companyName, true);
 }
 
 export function buildDiagnosisPdf({
@@ -95,130 +128,112 @@ export function buildDiagnosisPdf({
   const paired = pairReportSections(report?.sections, sections);
   const scoredFrom = (sections || []).some((section) => section?.rating) ? sections : paired;
   const score = conditionScore(scoredFrom);
-  const km = Number.isFinite(Number(mileage)) ? `${Number(mileage).toLocaleString('es-CO')} km` : 'Sin kilometraje';
+  const km = Number.isFinite(Number(mileage)) ? `${Number(mileage).toLocaleString('es-CO')} km` : '';
 
   return new Promise((resolve, reject) => {
     const chunks = [];
-    const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true });
+    const doc = new PDFDocument({ size: 'LETTER', margin: MARGIN, bufferPages: true });
     doc.on('data', (chunk) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const width = doc.page.width - 80;
-    doc.rect(0, 0, doc.page.width, 86).fill(NAVY);
-    doc.fillColor('#93c5fd').font('Helvetica').fontSize(10).text('INFORME PARA EL CLIENTE', 40, 20, { lineBreak: false });
-    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(20).text('Diagnóstico del vehículo', 40, 36, { lineBreak: false });
-    doc.fillColor('#cbd5e1').font('Helvetica').fontSize(10).text(clean(companyName) || 'Taller', 40, 64, { lineBreak: false });
-    doc.y = 104;
-    doc.fillColor(INK);
+    drawLetterhead(doc, companyName, false);
+    const width = textWidth(doc);
+    const left = MARGIN;
 
-    doc.font('Helvetica').fontSize(10).fillColor(MUTED);
+    const when = dateLabel(publishedAt);
+    if (when) {
+      doc.font('Helvetica').fontSize(11).fillColor(INK);
+      doc.text(when, left, doc.y, { width, align: 'right' });
+      doc.moveDown(0.6);
+    }
+
+    doc.font('Helvetica-Bold').fontSize(14).fillColor(INK);
+    doc.text(clean(report?.headline) || 'Informe de diagnóstico', left, doc.y, { width, align: 'center' });
+    doc.moveDown(0.8);
+
     const facts = [
-      ['Placa', clean(plate) || '—'],
-      ['Vehículo', clean(report?.vehicleLine) || '—'],
-      ['Kilometraje', km],
-      ['Fecha', dateLabel(publishedAt) || '—'],
-      ['Técnico', clean(technicianName) || '—']
-    ];
-    facts.forEach((fact, index) => {
-      const x = 40 + (index % 3) * (width / 3);
-      const y = 104 + Math.floor(index / 3) * 36;
-      doc.fillColor(MUTED).font('Helvetica').fontSize(8).text(fact[0].toUpperCase(), x, y, { width: width / 3 - 8, lineBreak: false });
-      doc.fillColor(INK).font('Helvetica-Bold').fontSize(11).text(fact[1], x, y + 12, { width: width / 3 - 8, lineBreak: false });
+      clean(plate) ? `Placa ${clean(plate)}` : '',
+      clean(report?.vehicleLine) ? `Vehículo ${clean(report.vehicleLine)}` : '',
+      km ? `Kilometraje ${km}` : '',
+      clean(technicianName) ? `Técnico ${clean(technicianName)}` : ''
+    ].filter(Boolean);
+    doc.font('Helvetica').fontSize(11).fillColor(INK);
+    facts.forEach((fact) => {
+      doc.text(fact, left, doc.y, { width });
+      doc.moveDown(0.15);
     });
+    doc.moveDown(0.5);
 
-    const chartTop = 186;
-    const cx = 112;
-    const cy = chartTop + 58;
-    drawPie(doc, cx, cy, 54, score);
-    doc.fillColor(INK).font('Helvetica-Bold').fontSize(14);
-    doc.text(score.label, 190, chartTop + 8, { width: width - 160 });
-    doc.fillColor(MUTED).font('Helvetica').fontSize(10);
-    doc.text(`${score.total} apartados marcados. El porcentaje sale de esas marcas, no de un cálculo aparte.`, 190, chartTop + 30, { width: width - 160 });
-
+    const chartTop = doc.y;
+    drawPie(doc, left + 58, chartTop + 54, 50, score);
+    doc.font('Helvetica-Bold').fontSize(13).fillColor(INK);
+    doc.text(score.label, left + 140, chartTop + 18, { width: width - 140 });
     const legend = [
       ['Bien', score.bien, score.bienPct, GREEN],
       ['Regular', score.regular, score.regularPct, AMBER],
       ['Mal', score.mal, score.malPct, RED]
     ];
     legend.forEach((row, index) => {
-      const y = chartTop + 78 + index * 16;
-      doc.rect(190, y, 10, 10).fill(row[3]);
-      doc.fillColor(INK).font('Helvetica').fontSize(10);
-      doc.text(`${row[0]}  ${row[1]}  ·  ${row[2]}%`, 206, y - 1, { lineBreak: false });
+      const y = chartTop + 46 + index * 18;
+      doc.rect(left + 140, y, 10, 10).fill(row[3]);
+      doc.fillColor(INK).font('Helvetica').fontSize(11);
+      doc.text(`${row[0]}  ${row[1]}  ·  ${row[2]}%`, left + 156, y - 2, { lineBreak: false });
     });
+    doc.y = chartTop + 124;
+    doc.fillColor(INK);
 
-    doc.y = chartTop + 140;
-    doc.moveTo(40, doc.y).lineTo(40 + width, doc.y).strokeColor(LINE).stroke();
-    doc.y += 14;
-    doc.fillColor(INK).font('Helvetica-Bold').fontSize(14).text(clean(report?.headline) || 'Informe de diagnóstico', 40, doc.y, { width });
-    doc.moveDown(0.4);
-    doc.fillColor('#1e293b').font('Helvetica').fontSize(11).text(clean(report?.summary) || 'Sin resumen.', 40, doc.y, { width, align: 'justify' });
-    doc.moveDown(0.8);
+    const summary = clean(report?.summary);
+    if (summary) {
+      doc.font('Helvetica').fontSize(11).text(summary, left, doc.y, { width, align: 'justify' });
+      doc.moveDown(0.8);
+    }
 
-    doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(13).text('Lo que se revisó', 40, doc.y, { width });
+    doc.font('Helvetica-Bold').fontSize(12).text('Lo que se revisó', left, doc.y, { width });
     doc.moveDown(0.4);
 
     for (const section of paired) {
       const paint = tone(section.rating);
-      const body = clean(section.text) || 'Sin comentario adicional.';
       const note = clean(section.note);
-      doc.font('Helvetica').fontSize(10);
-      const bodyHeight = doc.heightOfString(body, { width: width - 16 });
-      const noteHeight = note ? doc.heightOfString(`Nota del técnico: “${note}”`, { width: width - 16 }) + 8 : 0;
-      ensure(doc, 36 + bodyHeight + noteHeight, plate);
+      doc.font('Helvetica').fontSize(11);
+      const noteHeight = note ? doc.heightOfString(note, { width: width - 16 }) + 6 : 0;
+      ensure(doc, 26 + noteHeight, companyName);
       const top = doc.y;
-      doc.rect(40, top, 4, 22).fill(paint.color);
-      doc.fillColor(INK).font('Helvetica-Bold').fontSize(12).text(clean(section.title) || 'Apartado', 52, top, { width: width - 90 });
+      doc.rect(left, top, 4, 16).fill(paint.color);
+      doc.fillColor(INK).font('Helvetica-Bold').fontSize(12);
+      doc.text(clean(section.title) || 'Apartado', left + 12, top, { width: width - 90, lineBreak: false });
       const pill = paint.label;
       doc.font('Helvetica-Bold').fontSize(9);
       const pillWidth = doc.widthOfString(pill) + 14;
-      doc.roundedRect(40 + width - pillWidth, top, pillWidth, 16, 8).fill(paint.soft);
-      doc.fillColor(paint.color).text(pill, 40 + width - pillWidth, top + 3, { width: pillWidth, align: 'center', lineBreak: false });
-      doc.y = top + 24;
-      doc.fillColor('#1e293b').font('Helvetica').fontSize(10).text(body, 52, doc.y, { width: width - 16, align: 'justify' });
+      doc.roundedRect(left + width - pillWidth, top, pillWidth, 16, 8).fill(paint.soft);
+      doc.fillColor(paint.color).text(pill, left + width - pillWidth, top + 3, { width: pillWidth, align: 'center', lineBreak: false });
+      doc.y = top + 20;
       if (note) {
-        doc.moveDown(0.25);
-        doc.fillColor(MUTED).font('Helvetica-Oblique').fontSize(10).text(`Nota del técnico: “${note}”`, 52, doc.y, { width: width - 16 });
+        doc.fillColor(INK).font('Helvetica').fontSize(11).text(note, left + 12, doc.y, { width: width - 16 });
+        doc.moveDown(0.3);
       }
-      doc.moveDown(0.55);
-      doc.moveTo(52, doc.y).lineTo(40 + width, doc.y).strokeColor(LINE).stroke();
-      doc.moveDown(0.45);
+      doc.moveTo(left + 12, doc.y).lineTo(left + width, doc.y).lineWidth(0.6).strokeColor(HAIRLINE).stroke();
+      doc.moveDown(0.35);
     }
 
     const note = clean(generalNote);
     if (note) {
-      doc.font('Helvetica').fontSize(10);
-      const noteHeight = doc.heightOfString(note, { width: width - 16 });
-      ensure(doc, 36 + noteHeight, plate);
-      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(13).text('Anotaciones', 40, doc.y, { width });
+      doc.font('Helvetica').fontSize(11);
+      const noteHeight = doc.heightOfString(note, { width });
+      ensure(doc, 28 + noteHeight, companyName);
+      doc.fillColor(INK).font('Helvetica-Bold').fontSize(12).text('Anotaciones', left, doc.y, { width });
       doc.moveDown(0.3);
-      doc.fillColor('#1e293b').font('Helvetica').fontSize(10).text(note, 40, doc.y, { width, align: 'justify' });
-      doc.moveDown(0.8);
-    }
-
-    const recommendations = (Array.isArray(report?.recommendations) ? report.recommendations : []).map(clean).filter(Boolean);
-    if (recommendations.length) {
-      ensure(doc, 40, plate);
-      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(13).text('Qué conviene hacer', 40, doc.y, { width });
-      doc.moveDown(0.3);
-      recommendations.forEach((item, index) => {
-        doc.font('Helvetica').fontSize(10);
-        const height = doc.heightOfString(`${index + 1}. ${item}`, { width: width - 8 });
-        ensure(doc, height + 8, plate);
-        doc.fillColor('#1e293b').text(`${index + 1}. ${item}`, 40, doc.y, { width, align: 'justify' });
-        doc.moveDown(0.25);
-      });
+      doc.font('Helvetica').fontSize(11).text(note, left, doc.y, { width, align: 'justify' });
     }
 
     const range = doc.bufferedPageRange();
     for (let i = 0; i < range.count; i += 1) {
       doc.switchToPage(i);
-      doc.font('Helvetica').fontSize(8).fillColor('#94a3b8');
+      doc.font('Helvetica').fontSize(9).fillColor('#64748b');
       doc.text(
-        `Este documento recoge las marcas y las notas del técnico. ${clean(plate)} · ${i + 1} de ${range.count}`,
-        40,
-        doc.page.height - 30,
+        `${i + 1} de ${range.count}`,
+        left,
+        doc.page.height - cm(1.3),
         { width, align: 'center', lineBreak: false }
       );
     }
