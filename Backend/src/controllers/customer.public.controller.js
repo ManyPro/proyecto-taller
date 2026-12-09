@@ -1,10 +1,63 @@
 import mongoose from 'mongoose';
+import jwt from 'jsonwebtoken';
 import CustomerProfile from '../models/CustomerProfile.js';
 import Sale from '../models/Sale.js';
 import VehicleServiceSchedule from '../models/VehicleServiceSchedule.js';
 import Company from '../models/Company.js';
+import TechnicianDiagnosis from '../models/TechnicianDiagnosis.js';
 import { logger } from '../lib/logger.js';
 import { sanitizeCustomerPortalConfig } from '../lib/customerPortal.js';
+import { dataCompanyIdOf } from '../lib/technicianAccess.js';
+import { buildDiagnosisPdf } from '../lib/customerDiagnosisPdf.js';
+
+const LOGIN_FAILS = new Map();
+const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_FAIL_MAX = 8;
+
+function clientIp(req) {
+  return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'unknown';
+}
+
+function loginFailKey(req, companyId, plate) {
+  return `${clientIp(req)}|${companyId}|${plate}`;
+}
+
+function tooManyLoginFails(key) {
+  const row = LOGIN_FAILS.get(key);
+  if (!row) return false;
+  if (Date.now() - row.ts > LOGIN_FAIL_WINDOW_MS) {
+    LOGIN_FAILS.delete(key);
+    return false;
+  }
+  return row.count >= LOGIN_FAIL_MAX;
+}
+
+function recordLoginFail(key) {
+  const now = Date.now();
+  const row = LOGIN_FAILS.get(key);
+  if (!row || now - row.ts > LOGIN_FAIL_WINDOW_MS) {
+    LOGIN_FAILS.set(key, { count: 1, ts: now });
+    return;
+  }
+  row.count += 1;
+}
+
+function signCustomer(companyId, plate) {
+  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET no configurado');
+  return jwt.sign({
+    sub: `customer:${companyId}:${plate}`,
+    companyId: String(companyId),
+    plate,
+    kind: 'customer',
+    role: 'customer'
+  }, process.env.JWT_SECRET, { expiresIn: '12h' });
+}
+
+async function diagnosisCompanyIds(companyId) {
+  const company = await Company.findById(companyId).select('sharedDatabaseConfig sharedDatabaseId').lean();
+  const dataId = dataCompanyIdOf(company || { _id: companyId });
+  return [...new Set([String(companyId), String(dataId)].filter(Boolean))];
+}
 
 async function loadCustomerPortalConfig(companyId) {
   const company = await Company.findById(companyId).select('customerPortal').lean();
@@ -70,33 +123,29 @@ export const authenticateCustomer = async (req, res) => {
 
     const plateUpper = String(plate).trim().toUpperCase();
     const phonePasswordStr = String(phonePassword).trim();
+    const failKey = loginFailKey(req, companyId, plateUpper);
+    if (tooManyLoginFails(failKey)) {
+      return res.status(429).json({ error: 'Demasiados intentos. Espera 15 minutos.' });
+    }
 
-    // Buscar perfil del cliente por placa
     const profile = await CustomerProfile.findOne({
       companyId,
       plate: plateUpper
     });
-
-    if (!profile) {
-      return res.status(401).json({ error: 'Vehículo no encontrado' });
+    const customerPhone = String(profile?.customer?.phone || '').trim();
+    const phoneFirst6 = customerPhone.length >= 6 ? customerPhone.substring(0, 6) : '';
+    if (!profile || phoneFirst6 !== phonePasswordStr) {
+      recordLoginFail(failKey);
+      return res.status(401).json({ error: 'Placa o contraseña incorrecta' });
     }
-
-    // Verificar contraseña (primeros 6 dígitos del teléfono)
-    const customerPhone = String(profile.customer?.phone || '').trim();
-    if (!customerPhone || customerPhone.length < 6) {
-      return res.status(401).json({ error: 'Teléfono no registrado o inválido' });
-    }
-
-    const phoneFirst6 = customerPhone.substring(0, 6);
-    if (phoneFirst6 !== phonePasswordStr) {
-      return res.status(401).json({ error: 'Contraseña incorrecta' });
-    }
+    LOGIN_FAILS.delete(failKey);
 
     const portal = await loadCustomerPortalConfig(companyId);
+    const token = signCustomer(companyId, plateUpper);
 
-    // Retornar información básica del cliente (sin datos sensibles)
     res.json({
       success: true,
+      token,
       portal,
       customer: {
         name: profile.customer?.name || '',
@@ -106,7 +155,8 @@ export const authenticateCustomer = async (req, res) => {
           line: profile.vehicle?.line || '',
           engine: profile.vehicle?.engine || '',
           year: profile.vehicle?.year || null,
-          mileage: profile.vehicle?.mileage || null
+          mileage: profile.vehicle?.mileage || null,
+          currentMileage: profile.vehicle?.mileage || null
         }
       }
     });
@@ -124,38 +174,19 @@ export const authenticateCustomer = async (req, res) => {
 export const getVehicleServices = async (req, res) => {
   try {
     const { companyId } = req.params;
-    const { plate } = req.query;
-    const phonePassword = req.headers['x-phone-password'];
+    const plateUpper = String(req.customer?.plate || '').toUpperCase();
 
-    if (!plate || !phonePassword) {
-      return res.status(400).json({ error: 'Placa y contraseña son requeridos' });
+    if (!mongoose.Types.ObjectId.isValid(companyId) || !plateUpper) {
+      return res.status(401).json({ error: 'Inicia sesión de nuevo' });
     }
 
-    if (!mongoose.Types.ObjectId.isValid(companyId)) {
-      return res.status(400).json({ error: 'companyId inválido' });
-    }
-
-    const plateUpper = String(plate).trim().toUpperCase();
-    const phonePasswordStr = String(phonePassword).trim();
-
-    // Verificar autenticación
     const profile = await CustomerProfile.findOne({
       companyId,
       plate: plateUpper
     });
 
     if (!profile) {
-      return res.status(404).json({ error: 'Vehículo no encontrado' });
-    }
-
-    const customerPhone = String(profile.customer?.phone || '').trim();
-    if (!customerPhone || customerPhone.length < 6) {
-      return res.status(401).json({ error: 'Teléfono no registrado' });
-    }
-
-    const phoneFirst6 = customerPhone.substring(0, 6);
-    if (phoneFirst6 !== phonePasswordStr) {
-      return res.status(401).json({ error: 'Contraseña incorrecta' });
+      return res.status(401).json({ error: 'La sesión ya no es válida' });
     }
 
     const portal = await loadCustomerPortalConfig(companyId);
@@ -450,38 +481,19 @@ export const getVehicleServices = async (req, res) => {
 export const getVehicleServiceSchedule = async (req, res) => {
   try {
     const { companyId } = req.params;
-    const { plate } = req.query;
-    const phonePassword = req.headers['x-phone-password'];
+    const plateUpper = String(req.customer?.plate || '').toUpperCase();
 
-    if (!plate || !phonePassword) {
-      return res.status(400).json({ error: 'Placa y contraseña son requeridos' });
+    if (!mongoose.Types.ObjectId.isValid(companyId) || !plateUpper) {
+      return res.status(401).json({ error: 'Inicia sesión de nuevo' });
     }
 
-    if (!mongoose.Types.ObjectId.isValid(companyId)) {
-      return res.status(400).json({ error: 'companyId inválido' });
-    }
-
-    const plateUpper = String(plate).trim().toUpperCase();
-    const phonePasswordStr = String(phonePassword).trim();
-
-    // Verificar autenticación
     const profile = await CustomerProfile.findOne({
       companyId,
       plate: plateUpper
     });
 
     if (!profile) {
-      return res.status(404).json({ error: 'Vehículo no encontrado' });
-    }
-
-    const customerPhone = String(profile.customer?.phone || '').trim();
-    if (!customerPhone || customerPhone.length < 6) {
-      return res.status(401).json({ error: 'Teléfono no registrado' });
-    }
-
-    const phoneFirst6 = customerPhone.substring(0, 6);
-    if (phoneFirst6 !== phonePasswordStr) {
-      return res.status(401).json({ error: 'Contraseña incorrecta' });
+      return res.status(401).json({ error: 'La sesión ya no es válida' });
     }
 
     // Obtener vehicleId del perfil
@@ -580,38 +592,19 @@ export const updateVehicleServiceSchedule = async (req, res) => {
   try {
     const { companyId } = req.params;
     const { mileage, services = [] } = req.body;
-    const { plate } = req.query;
-    const phonePassword = req.headers['x-phone-password'];
+    const plateUpper = String(req.customer?.plate || '').toUpperCase();
 
-    if (!plate || !phonePassword) {
-      return res.status(400).json({ error: 'Placa y contraseña son requeridos' });
+    if (!mongoose.Types.ObjectId.isValid(companyId) || !plateUpper) {
+      return res.status(401).json({ error: 'Inicia sesión de nuevo' });
     }
 
-    if (!mongoose.Types.ObjectId.isValid(companyId)) {
-      return res.status(400).json({ error: 'companyId inválido' });
-    }
-
-    const plateUpper = String(plate).trim().toUpperCase();
-    const phonePasswordStr = String(phonePassword).trim();
-
-    // Verificar autenticación
     const profile = await CustomerProfile.findOne({
       companyId,
       plate: plateUpper
     });
 
     if (!profile) {
-      return res.status(404).json({ error: 'Vehículo no encontrado' });
-    }
-
-    const customerPhone = String(profile.customer?.phone || '').trim();
-    if (!customerPhone || customerPhone.length < 6) {
-      return res.status(401).json({ error: 'Teléfono no registrado' });
-    }
-
-    const phoneFirst6 = customerPhone.substring(0, 6);
-    if (phoneFirst6 !== phonePasswordStr) {
-      return res.status(401).json({ error: 'Contraseña incorrecta' });
+      return res.status(401).json({ error: 'La sesión ya no es válida' });
     }
 
     // Obtener vehicleId del perfil
@@ -736,6 +729,82 @@ export const updateVehicleServiceSchedule = async (req, res) => {
   } catch (error) {
     logger.error('[customer.public.updateSchedule] Error', { error: error.message, stack: error.stack });
     res.status(500).json({ error: 'Error al actualizar planilla de servicios' });
+  }
+};
+
+export const listCustomerDiagnostics = async (req, res) => {
+  try {
+    const companyId = String(req.customer.companyId);
+    const plate = String(req.customer.plate || '').toUpperCase();
+    const portal = await loadCustomerPortalConfig(companyId);
+    if (!portal.showDiagnostics) return res.json({ diagnostics: [] });
+
+    const companyIds = await diagnosisCompanyIds(companyId);
+    const rows = await TechnicianDiagnosis.find({
+      companyId: { $in: companyIds },
+      plate,
+      status: 'published',
+      'report.generatedAt': { $ne: null }
+    }).select('mileage publishedAt report.headline report.vehicleLine').lean();
+
+    rows.sort((a, b) => {
+      const kmA = Number.isFinite(Number(a.mileage)) ? Number(a.mileage) : -1;
+      const kmB = Number.isFinite(Number(b.mileage)) ? Number(b.mileage) : -1;
+      if (kmB !== kmA) return kmB - kmA;
+      return new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0);
+    });
+
+    res.json({
+      diagnostics: rows.map((row) => ({
+        id: String(row._id),
+        mileage: row.mileage ?? null,
+        publishedAt: row.publishedAt || null,
+        headline: row.report?.headline || 'Diagnóstico',
+        vehicleLine: row.report?.vehicleLine || ''
+      }))
+    });
+  } catch (error) {
+    logger.error('[customer.public.diagnostics] Error', { error: error.message, stack: error.stack });
+    res.status(500).json({ error: 'Error al obtener las hojas de diagnóstico' });
+  }
+};
+
+export const downloadCustomerDiagnosis = async (req, res) => {
+  try {
+    const companyId = String(req.customer.companyId);
+    const plate = String(req.customer.plate || '').toUpperCase();
+    const portal = await loadCustomerPortalConfig(companyId);
+    if (!portal.showDiagnostics) return res.status(403).json({ error: 'El taller no comparte las hojas de diagnóstico' });
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'Hoja no encontrada' });
+
+    const companyIds = await diagnosisCompanyIds(companyId);
+    const diagnosis = await TechnicianDiagnosis.findOne({
+      _id: req.params.id,
+      companyId: { $in: companyIds },
+      plate,
+      status: 'published',
+      'report.generatedAt': { $ne: null }
+    }).lean();
+    if (!diagnosis?.report) return res.status(404).json({ error: 'Hoja no encontrada' });
+
+    const company = await Company.findById(companyId).select('name').lean();
+    const pdf = await buildDiagnosisPdf({
+      companyName: company?.name || '',
+      plate,
+      mileage: diagnosis.mileage,
+      publishedAt: diagnosis.publishedAt,
+      report: diagnosis.report
+    });
+    const km = Number.isFinite(Number(diagnosis.mileage)) ? `${Number(diagnosis.mileage)}km` : 'sin-km';
+    const filename = `diagnostico-${plate}-${km}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', pdf.length);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pdf);
+  } catch (error) {
+    logger.error('[customer.public.diagnosisPdf] Error', { error: error.message, stack: error.stack });
+    if (!res.headersSent) res.status(500).json({ error: 'No se pudo descargar la hoja' });
   }
 };
 

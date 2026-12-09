@@ -139,6 +139,13 @@ function rateLimit(req, res, next){
     }
     return next();
   }
+  if(/^\/api\/v1\/public\/customer\/[^/]+\/auth$/.test(p)){
+    if(!applyRate(ip,'customer-auth', 12)){
+      logger.warn('rate.limit.customer-auth', { ip });
+      return res.status(429).json({ error: 'Demasiados intentos. Espera un minuto.' });
+    }
+    return next();
+  }
   if(p.startsWith('/api/v1/auth/company')){
     if(!applyRate(ip,'auth', RL_AUTH_MAX)){
       logger.warn('rate.limit.auth', { ip });

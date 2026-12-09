@@ -15,7 +15,7 @@ function sseAuth(req, res, next) {
   if (!token) return res.status(401).end('Unauthorized');
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
-    if (payload?.kind === 'boss' || payload?.kind === 'technician') {
+    if (payload?.kind === 'boss' || payload?.kind === 'technician' || payload?.kind === 'customer') {
       return res.status(403).end('Forbidden');
     }
     req.user = { id: payload.userId || payload.id || payload.sub, companyId: payload.companyId };

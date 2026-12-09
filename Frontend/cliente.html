@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Consulta de Servicios - Cliente</title>
+  <title>M&M - Cliente</title>
   <link rel="stylesheet" href="./assets/ui.css?v=20260339" />
   <script src="./assets/js/theme-engine.js"></script>
   <script src="./assets/js/modal-system.js"></script>
@@ -82,16 +82,16 @@
 <body class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 min-h-screen">
   <script src="assets/js/config.js"></script>
   
-  <div class="container mx-auto px-4 py-8 max-w-6xl">
+  <div class="container mx-auto px-4 py-6 max-w-3xl">
     <!-- Header Mejorado -->
-    <div class="text-center mb-8 fade-in">
+    <div class="text-center mb-6 fade-in">
       <div class="inline-block p-4 bg-blue-600/20 rounded-full mb-4">
         <svg class="w-12 h-12 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
         </svg>
       </div>
-      <h1 class="text-4xl md:text-5xl font-bold text-white mb-3">Consulta de Servicios</h1>
-      <p class="text-slate-300 text-lg">Ingresa tu placa y contraseña para ver el historial completo de servicios de tu vehículo</p>
+      <h1 class="text-3xl font-bold text-white mb-2">Tu vehículo</h1>
+      <p class="text-slate-300">Placa y los primeros 6 dígitos del celular</p>
     </div>
 
     <!-- Login Form Mejorado -->
@@ -228,24 +228,18 @@
 
       <!-- Tabs Mejorados -->
       <div class="mb-6 fade-in">
-        <div class="flex space-x-1 bg-slate-800/50 rounded-lg p-1 border border-slate-700/50">
+        <div class="flex flex-col sm:flex-row gap-1 bg-slate-800/50 rounded-lg p-1 border border-slate-700/50">
           <button
             id="tabServices"
-            class="tab-button flex-1 px-6 py-3 font-medium text-slate-300 bg-blue-600 rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
+            class="tab-button flex-1 px-4 py-3 font-medium text-slate-300 bg-blue-600 rounded-lg transition-all duration-200"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-            </svg>
-            Historial de Servicios
+            Historial
           </button>
           <button
-            id="tabSchedule"
-            class="tab-button flex-1 px-6 py-3 font-medium text-slate-400 hover:text-slate-300 rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
+            id="tabDiagnostics"
+            class="tab-button flex-1 px-4 py-3 font-medium text-slate-400 hover:text-slate-300 rounded-lg transition-all duration-200"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-            </svg>
-            Planilla por Kilometraje
+            Hojas de diagnóstico
           </button>
         </div>
       </div>
@@ -259,7 +253,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path>
               </svg>
             </div>
-            <h3 class="text-xl font-bold text-white">Servicios Realizados</h3>
+            <h3 class="text-xl font-bold text-white">Historial</h3>
           </div>
           <div id="servicesList" class="space-y-4 custom-scrollbar">
             <!-- Services will be populated here -->
@@ -274,52 +268,13 @@
         </div>
       </div>
 
-      <!-- Schedule Tab Mejorado -->
-      <div id="scheduleTab" class="tab-content hidden fade-in">
-        <div class="bg-slate-800/70 backdrop-blur-sm rounded-xl shadow-xl p-6 border border-slate-700/50">
-          <div class="flex items-center gap-3 mb-6">
-            <div class="p-2 bg-green-600/20 rounded-lg">
-              <svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-              </svg>
-            </div>
-            <h3 class="text-xl font-bold text-white">Planilla de Servicios por Kilometraje</h3>
-          </div>
-          <div id="scheduleInfo" class="mb-6 p-4 bg-slate-900/50 rounded-lg border border-slate-700/50">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div class="flex items-center gap-3">
-                <div class="p-2 bg-blue-600/20 rounded-lg">
-                  <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                  </svg>
-                </div>
-                <div>
-                  <p class="text-xs text-slate-400">Kilometraje actual</p>
-                  <p class="text-lg font-bold text-white"><span id="currentMileage">-</span></p>
-                </div>
-              </div>
-              <div class="flex items-center gap-3">
-                <div class="p-2 bg-slate-600/20 rounded-lg">
-                  <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                  </svg>
-                </div>
-                <div>
-                  <p class="text-xs text-slate-400">Última actualización</p>
-                  <p class="text-sm font-medium text-slate-300"><span id="mileageUpdatedAt">-</span></p>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div id="scheduleList" class="space-y-4 custom-scrollbar">
-            <!-- Schedule items will be populated here -->
-          </div>
-          <div id="noSchedule" class="text-center py-12 text-slate-400 hidden">
-            <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-            </svg>
-            <p class="text-lg font-medium">No hay servicios programados</p>
-            <p class="text-sm mt-2">Esta funcionalidad se configurará próximamente.</p>
+      <div id="diagnosticsTab" class="tab-content hidden fade-in">
+        <div class="bg-slate-800/70 backdrop-blur-sm rounded-xl shadow-xl p-4 sm:p-6 border border-slate-700/50">
+          <h3 class="text-xl font-bold text-white mb-4">Hojas de diagnóstico</h3>
+          <div id="diagnosticsList" class="space-y-3"></div>
+          <div id="noDiagnostics" class="text-center py-10 text-slate-400 hidden">
+            <p class="text-lg font-medium">No hay hojas publicadas</p>
+            <p class="text-sm mt-2">Cuando el taller publique un diagnóstico, aparece aquí por kilometraje.</p>
           </div>
         </div>
       </div>
@@ -339,6 +294,6 @@
     </div>
   </div>
 
-  <script type="module" src="assets/js/cliente.js"></script>
+  <script type="module" src="assets/js/cliente.js?v=20261209c"></script>
 </body>
 </html>
