@@ -1125,18 +1125,53 @@ if(typeof window !== 'undefined' && window.addEventListener) {
     }catch{}
   }
   function togglePanel(){ ensurePanel(); panel.style.display = panel.style.display==='none'? 'block':'none'; if(panel.style.display==='block'){ fetchNotifications(); refreshGmailStatus(); } }
+  let lastDxPending = 0;
+  function ensureBadgeStyle(){
+    if(document.getElementById('dx-pending-style')) return;
+    const style = document.createElement('style');
+    style.id = 'dx-pending-style';
+    style.textContent = [
+      '#appHeader button[data-tab="clientes"]{position:relative;overflow:visible;}',
+      '#appHeader button.nav-tab[data-tab="clientes"]{padding-right:2rem !important;}',
+      '#appHeader .dx-pending{display:none;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ef4444;color:#fff !important;font-size:11px;font-weight:800;line-height:18px;text-align:center;pointer-events:none;z-index:5;}',
+      '#appHeader button.nav-tab > .dx-pending{position:absolute;top:50%;right:6px;transform:translateY(-50%);box-shadow:0 0 0 2px #0f172a;}',
+      'body.theme-light #appHeader button.nav-tab > .dx-pending{box-shadow:0 0 0 2px #fff;}',
+      '#appHeader button.mobile-nav-tab > .dx-pending{position:static;transform:none;margin-left:8px;vertical-align:middle;box-shadow:none;}'
+    ].join('');
+    document.head.appendChild(style);
+  }
+  function ensureClientesNav(){
+    document.querySelectorAll('#appHeader nav, #mobileMenu').forEach((container) => {
+      if(container.querySelector('button[data-tab="clientes"]')) return;
+      const anchor = container.querySelector('button[data-tab="diagnostico-renault"]');
+      const sample = anchor || container.querySelector('button.nav-tab, button.mobile-nav-tab');
+      if(!sample) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = sample.className.replace(/\bactive\b/g, '').replace(/\s+/g, ' ').trim();
+      btn.dataset.tab = 'clientes';
+      btn.dataset.feature = 'clientes';
+      btn.dataset.href = 'clientes.html';
+      btn.textContent = 'Clientes';
+      if(anchor) anchor.insertAdjacentElement('afterend', btn);
+      else container.appendChild(btn);
+    });
+    if(typeof setupNavigation === 'function') setupNavigation();
+  }
   function paintDiagnosisBadge(count){
-    const total = Number(count) || 0;
-    document.querySelectorAll('button[data-tab="clientes"]').forEach((btn) => {
-      let badge = btn.querySelector('.dx-pending');
+    lastDxPending = Number(count) || 0;
+    ensureBadgeStyle();
+    ensureClientesNav();
+    document.querySelectorAll('#appHeader button[data-tab="clientes"], #mobileMenu button[data-tab="clientes"]').forEach((btn) => {
+      let badge = btn.querySelector(':scope > .dx-pending');
       if(!badge){
         badge = document.createElement('span');
         badge.className = 'dx-pending';
-        badge.style.cssText = 'display:none;margin-left:6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center;';
+        badge.setAttribute('aria-label', 'Diagnósticos por aprobar');
         btn.appendChild(badge);
       }
-      badge.textContent = String(total);
-      badge.style.display = total > 0 ? 'inline-block' : 'none';
+      badge.textContent = String(lastDxPending);
+      badge.style.display = lastDxPending > 0 ? 'inline-block' : 'none';
     });
   }
   async function fetchPendingDiagnoses(){
@@ -1246,6 +1281,14 @@ if(typeof window !== 'undefined' && window.addEventListener) {
     connectNotificationSSE();
     initAudioOnUserInteraction();
     consumeGmailQuery();
+    let dxWatchTimer = 0;
+    const dxWatch = new MutationObserver(() => {
+      const missing = !document.querySelector('#appHeader button.nav-tab[data-tab="clientes"]');
+      if(!missing) return;
+      clearTimeout(dxWatchTimer);
+      dxWatchTimer = setTimeout(() => paintDiagnosisBadge(lastDxPending), 200);
+    });
+    dxWatch.observe(document.body, { childList: true, subtree: true });
   });
 })();
 
