@@ -166,7 +166,7 @@
       <h2 style="margin: 0 0 4px;">${escapeHtml(sale.plate || '')} · Remisión #${escapeHtml(sale.number || '-')}</h2>
       <p style="margin: 0 0 12px;">${escapeHtml(sale.customer || '')} ${escapeHtml(sale.vehicle || '')}</p>
       ${state.diagnosis?.reviewNote ? `<p class="tp-feedback error">La empresa devolvió la planilla: ${escapeHtml(state.diagnosis.reviewNote)}</p>` : ''}
-      <p style="font-size:.9rem;">Los apartados son provisionales hasta definir la planilla definitiva.</p>
+      <p style="font-size:.9rem;">Revisión general. Plantilla básica: a la vista, o como máximo una rueda o una bujía.</p>
       <label class="tp-label">Kilometraje
         <input id="sheetMileage" class="tp-input" type="number" min="0" ${locked ? 'disabled' : ''} value="${state.diagnosis?.mileage ?? sale.mileage ?? ''}" />
       </label>
