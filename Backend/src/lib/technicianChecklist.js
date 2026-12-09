@@ -1,12 +1,22 @@
-// Apartados provisionales. Se reemplazan cuando la empresa entregue la planilla definitiva.
+// Revisión general básica. Se reemplaza cuando la empresa entregue la planilla definitiva.
+// Nada de esto exige más que mirar, quitar una rueda o sacar una bujía.
 export const TECHNICIAN_CHECKLIST = [
-  { id: 'motor', title: 'Motor' },
+  { id: 'aceite', title: 'Aceite' },
+  { id: 'refrigerante', title: 'Refrigerante' },
   { id: 'frenos', title: 'Frenos' },
-  { id: 'suspension', title: 'Suspensión' },
-  { id: 'direccion', title: 'Dirección' },
-  { id: 'electrico', title: 'Sistema eléctrico' },
   { id: 'llantas', title: 'Llantas' },
-  { id: 'fugas', title: 'Fugas' }
+  { id: 'luces', title: 'Luces' },
+  { id: 'bateria', title: 'Batería' },
+  { id: 'direccion', title: 'Dirección' },
+  { id: 'suspension', title: 'Suspensión' },
+  { id: 'fugas', title: 'Fugas' },
+  { id: 'escape', title: 'Escape' },
+  { id: 'correas', title: 'Correas' },
+  { id: 'filtro_aire', title: 'Filtro de aire' },
+  { id: 'bujias', title: 'Bujías' },
+  { id: 'embrague', title: 'Embrague' },
+  { id: 'limpiabrisas', title: 'Limpiabrisas' },
+  { id: 'claxon', title: 'Claxon' }
 ];
 
 const RATINGS = new Set(['bien', 'regular', 'mal']);

@@ -428,9 +428,16 @@ async function loadTechnicians(){
             : '';
           const portalText = t.pinConfigured
             ? `<span class="text-[11px] px-1.5 py-0.5 rounded py-pill-mo">${htmlEscape(t.portalUsername)}</span>`
-            : '';
+            : '<span class="text-[11px] px-1.5 py-0.5 rounded py-pill-sin">Sin acceso</span>';
           return `<div class="technician-chip py-technician-chip inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium">
             <span>👤 ${htmlEscape(t.name)}${identificationText} ${laborText} ${appointmentText} ${portalText}</span>
+            <button type="button" class="x-access py-btn-blue-soft px-2 py-0.5 rounded text-xs font-semibold transition-all duration-200 cursor-pointer"
+              data-name="${htmlEscape(t.name)}"
+              data-portal-username="${htmlEscape(t.portalUsername || '')}"
+              data-pin-configured="${t.pinConfigured ? '1' : '0'}"
+              title="Crear o cambiar el usuario y el PIN del portal">
+              Acceso
+            </button>
             <button type="button" class="x-edit py-btn-blue-soft px-2 py-0.5 rounded text-xs font-semibold transition-all duration-200 cursor-pointer" 
               data-name="${htmlEscape(t.name)}" 
               data-identification="${htmlEscape(t.identification || '')}"
@@ -452,6 +459,18 @@ async function loadTechnicians(){
           </div>`;
         }).join('');
         
+        listEl.querySelectorAll('.x-access').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const name = btn.getAttribute('data-name');
+            if (!name) return;
+            showTechnicianAccessModal(
+              name,
+              btn.getAttribute('data-portal-username') || '',
+              btn.getAttribute('data-pin-configured') === '1'
+            );
+          });
+        });
+
         // Agregar event listeners para editar
         listEl.querySelectorAll('.x-edit').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -3163,6 +3182,8 @@ async function createTechnician(){
     const isAppointmentTechnicianInput = document.getElementById('tk-add-is-appointment-technician');
     const appointmentColorInput = document.getElementById('tk-add-appointment-color');
     
+    const portalUserInput = document.getElementById('tk-add-portal-user');
+    const portalPinInput = document.getElementById('tk-add-portal-pin');
     const name = (nameInput?.value || '').trim();
     const identification = (identificationInput?.value || '').trim();
     const basicSalaryStr = (basicSalaryInput?.value || '').trim();
@@ -3194,6 +3215,15 @@ async function createTechnician(){
     if (name.length > 100) {
       alert('⚠️ El nombre no puede exceder 100 caracteres');
       nameInput?.focus();
+      return;
+    }
+
+    const portalUser = (portalUserInput?.value || '').trim().toLowerCase();
+    const portalPin = (portalPinInput?.value || '').trim();
+    const portalError = portalLoginError(portalUser, portalPin, false);
+    if (portalError) {
+      alert('⚠️ ' + portalError);
+      (portalUser ? portalPinInput : portalUserInput)?.focus();
       return;
     }
     
@@ -3230,10 +3260,23 @@ async function createTechnician(){
         isAppointmentTechnician,
         appointmentColor
       );
+      let portalFailed = '';
+      if (portalUser) {
+        try {
+          await API.patch(`/api/v1/company/technicians/${encodeURIComponent(name.toUpperCase())}/portal`, {
+            username: portalUser,
+            pin: portalPin
+          });
+        } catch (portalErr) {
+          portalFailed = portalErr.message || 'No se pudo guardar el acceso';
+        }
+      }
       
       // Limpiar campos
       if (nameInput) nameInput.value = '';
       if (identificationInput) identificationInput.value = '';
+      if (portalUserInput) portalUserInput.value = '';
+      if (portalPinInput) portalPinInput.value = '';
       if (basicSalaryInput) basicSalaryInput.value = '';
       if (workHoursInput) workHoursInput.value = '';
       if (salaryPerDayInput) salaryPerDayInput.value = '';
@@ -3244,6 +3287,9 @@ async function createTechnician(){
       
       // Recargar lista de técnicos
       await loadTechnicians();
+      if (portalFailed) {
+        alert('El técnico se creó, pero el acceso no quedó guardado: ' + portalFailed + '\nPuedes crearlo con el botón Acceso.');
+      }
       
       // Feedback visual
       if (btn) {
@@ -3272,6 +3318,77 @@ async function createTechnician(){
     console.error('Error in createTechnician:', err);
     alert('❌ Error inesperado: ' + (err.message || 'Error desconocido'));
   }
+}
+
+function portalLoginError(username, pin, pinConfigured) {
+  const user = String(username || '').trim().toLowerCase();
+  const code = String(pin || '').trim();
+  if (!user && !code) return '';
+  if (!user && code) return 'Escribe el usuario del portal.';
+  if (!/^[a-z0-9._]{3,24}$/.test(user)) return 'El usuario debe tener 3 a 24 caracteres: letras, números, punto o guion bajo.';
+  if (code && !/^\d{4,6}$/.test(code)) return 'El PIN debe ser de 4 a 6 números.';
+  if (!code && !pinConfigured) return 'Define un PIN de 4 a 6 números.';
+  return '';
+}
+
+function showTechnicianAccessModal(techName, portalUsername = '', pinConfigured = false) {
+  const modal = document.getElementById('modal');
+  const modalBody = document.getElementById('modalBody');
+  const modalClose = document.getElementById('modalClose');
+  if (!modal || !modalBody) {
+    alert('Modal no disponible');
+    return;
+  }
+
+  modalBody.innerHTML = `
+    <div class="p-6">
+      <h3 class="text-2xl font-bold py-text mb-1">Acceso del técnico</h3>
+      <p class="text-sm py-muted mb-4">${htmlEscape(techName)}. Con este usuario y PIN entra al portal.</p>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium py-muted mb-2">Usuario</label>
+          <input id="access-tech-user" type="text" value="${htmlEscape(portalUsername || '')}" maxlength="24" autocomplete="off" class="w-full px-4 py-2 py-field-input rounded-lg" placeholder="ej: juan.perez" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium py-muted mb-2">PIN</label>
+          <input id="access-tech-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" class="w-full px-4 py-2 py-field-input rounded-lg" placeholder="4 a 6 números" />
+          <p class="text-xs py-muted mt-1">${pinConfigured ? 'Ya tiene PIN. Déjalo vacío para conservarlo, o escribe uno nuevo.' : 'Usuario y PIN de 4 a 6 números. Vacío quita el acceso.'}</p>
+        </div>
+      </div>
+      <div class="flex gap-3 mt-6">
+        <button type="button" id="access-tech-save" class="py-btn-green flex-1 px-4 py-2 font-semibold rounded-lg">Guardar acceso</button>
+        <button type="button" id="access-tech-cancel" class="py-btn-secondary px-4 py-2 font-semibold rounded-lg">Cancelar</button>
+      </div>
+    </div>
+  `;
+  modal.classList.remove('hidden');
+  document.getElementById('access-tech-user')?.focus();
+
+  const closeModal = () => modal.classList.add('hidden');
+  document.getElementById('access-tech-cancel')?.addEventListener('click', closeModal);
+  if (modalClose) modalClose.onclick = closeModal;
+
+  document.getElementById('access-tech-save')?.addEventListener('click', async () => {
+    const saveBtn = document.getElementById('access-tech-save');
+    const username = document.getElementById('access-tech-user')?.value?.trim().toLowerCase() || '';
+    const pin = document.getElementById('access-tech-pin')?.value?.trim() || '';
+    const error = portalLoginError(username, pin, pinConfigured);
+    if (error) {
+      alert('⚠️ ' + error);
+      return;
+    }
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Guardando...';
+    try {
+      await API.patch(`/api/v1/company/technicians/${encodeURIComponent(techName)}/portal`, { username, pin });
+      await loadTechnicians();
+      closeModal();
+    } catch (err) {
+      alert('❌ ' + (err.message || 'No se pudo guardar el acceso'));
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Guardar acceso';
+    }
+  });
 }
 
 function showEditTechnicianModal(oldName, currentIdentification, basicSalary, workHoursPerMonth, basicSalaryPerDay, contractType, receivesLaborCommission = true, isAppointmentTechnician = false, appointmentColor = '#2563EB', portalUsername = '', pinConfigured = false) {
@@ -3478,6 +3595,14 @@ function showEditTechnicianModal(oldName, currentIdentification, basicSalary, wo
         alert('⚠️ El nombre del técnico es requerido');
         return;
       }
+
+      const portalUser = document.getElementById('edit-tech-portal-user')?.value?.trim().toLowerCase() || '';
+      const portalPin = document.getElementById('edit-tech-portal-pin')?.value?.trim() || '';
+      const portalError = portalLoginError(portalUser, portalPin, pinConfigured);
+      if (portalError) {
+        alert('⚠️ ' + portalError);
+        return;
+      }
       
       saveBtn.disabled = true;
       saveBtn.textContent = 'Guardando...';
@@ -3497,8 +3622,6 @@ function showEditTechnicianModal(oldName, currentIdentification, basicSalary, wo
         }
         
         await API.company.updateTechnician(oldName, newName, newIdentification, basicSalary, workHoursPerMonth, basicSalaryPerDay, contractType, receivesLaborCommission, isAppointmentTechnician, appointmentColor);
-        const portalUser = document.getElementById('edit-tech-portal-user')?.value?.trim() || '';
-        const portalPin = document.getElementById('edit-tech-portal-pin')?.value?.trim() || '';
         if (portalUser || portalPin || pinConfigured) {
           await API.patch(`/api/v1/company/technicians/${encodeURIComponent(newName)}/portal`, { username: portalUser, pin: portalPin });
         }
