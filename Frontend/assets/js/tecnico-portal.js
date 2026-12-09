@@ -222,9 +222,9 @@
         <textarea id="sheetGeneralNote" class="tp-input tp-extra-note" maxlength="1000" ${locked ? 'disabled' : ''} placeholder="Notas libres del vehículo">${escapeHtml(state.diagnosis?.generalNote || '')}</textarea>
       </div>
       </div>
-      <div id="sheetFeedback" class="tp-feedback"></div>
+      <div id="sheetFeedback" class="tp-feedback${locked ? ' ok' : ''}">${locked ? (state.diagnosis?.status === 'published' ? 'Enviado y publicado por la empresa.' : 'Enviado a la empresa. Ya pueden revisarlo.') : ''}</div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top: 12px;">
-        ${locked ? '<p style="margin:0;">Enviado a la empresa.</p>' : '<button type="button" id="saveDraft" class="tp-btn tp-btn-secondary">Guardar borrador</button><button type="button" id="sendSheet" class="tp-btn tp-btn-primary">Enviar a la empresa</button>'}
+        ${locked ? '' : '<button type="button" id="saveDraft" class="tp-btn tp-btn-secondary">Guardar borrador</button><button type="button" id="sendSheet" class="tp-btn tp-btn-primary">Enviar a la empresa</button>'}
       </div>
     `;
     document.getElementById('saveDraft')?.addEventListener('click', () => persist(false));
@@ -264,8 +264,8 @@
         })
       });
       if (submit) {
-        state.diagnosis = null;
-        await loadJobs();
+        state.diagnosis = { ...(data.diagnosis || {}), status: 'submitted', report: null };
+        renderSheet();
         return;
       }
       state.diagnosis = data.diagnosis;

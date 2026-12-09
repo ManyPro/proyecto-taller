@@ -1119,23 +1119,33 @@ function pieBackground(score) {
   return `conic-gradient(#15803d 0 ${bien}%, #d97706 ${bien}% ${regularEnd}%, #dc2626 ${regularEnd}% ${regularEnd + mal}%)`;
 }
 
-function briefFindings(sheet) {
+function wordCount(text) {
+  return String(text || '').trim().split(/\s+/).filter(Boolean).length;
+}
+
+function clientSummary(sheet) {
+  const stored = String(sheet.summary || '').replace(/\s+/g, ' ').trim();
+  if (stored && !/^(mal|regular)\s*:/i.test(stored) && wordCount(stored) <= 70) return stored;
   const mal = [];
-  const regular = [];
+  const watch = [];
   for (const section of sheet.sections || []) {
     const rating = String(section.rating || '').toLowerCase();
     const title = String(section.title || '').trim();
+    const note = String(section.note || '').trim();
     if (!title) continue;
-    if (rating.startsWith('mal')) mal.push(title);
-    else if (rating.startsWith('reg')) regular.push(title);
+    if (rating.startsWith('mal')) mal.push({ title, note });
+    else if (rating.startsWith('reg')) watch.push({ title, note });
   }
-  const parts = [];
-  if (mal.length) parts.push(`Mal: ${mal.join(', ')}.`);
-  if (regular.length) parts.push(`Regular: ${regular.join(', ')}.`);
-  const note = String(sheet.generalNote || '').trim();
-  if (note) parts.push(`Nota: ${note}.`);
-  if (!parts.length) return 'En buen estado.';
-  return parts.join(' ');
+  const noted = mal.filter((item) => item.note).slice(0, 2);
+  const sentences = [];
+  if (mal.length > 3) sentences.push('El estado general requiere intervención antes de seguir usando el vehículo.');
+  else if (mal.length) sentences.push(`El estado general requiere intervenir ${mal.map((item) => item.title).join(', ')}.`);
+  else if (watch.length) sentences.push('El estado general tiene observaciones y no hay puntos en mal.');
+  else return String(sheet.generalNote || '').trim() || 'El estado general es bueno. No hay trabajos urgentes.';
+  for (const item of noted) sentences.push(`En ${item.title} hay que actuar porque el técnico anotó: ${item.note}`);
+  if (watch[0]?.note) sentences.push(`También ${watch[0].title}, que está regular: ${watch[0].note}`);
+  if (sheet.generalNote) sentences.push(String(sheet.generalNote).trim());
+  return sentences.join(' ');
 }
 
 function renderDiagnosisSheet(sheet) {
@@ -1172,7 +1182,7 @@ function renderDiagnosisSheet(sheet) {
             <button type="button" data-download="${escapeHtml(sheet.id)}" data-km="${sheet.mileage ?? ''}" class="cp-submit" style="width:auto;padding:8px 14px;">PDF</button>
           </div>
           <p style="margin:10px 0 0;"><strong>${escapeHtml(score.label || '')}</strong></p>
-          <p class="cp-brief">${escapeHtml(briefFindings(sheet))}</p>
+          <p class="cp-brief">${escapeHtml(clientSummary(sheet))}</p>
         </div>
       </div>
       ${sections}
