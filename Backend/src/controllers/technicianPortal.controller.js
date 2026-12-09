@@ -122,8 +122,7 @@ export const listOpenSales = async (req, res) => {
     sales: sales.map((sale) => {
       const diagnosis = bySale.get(String(sale._id));
       const status = diagnosis?.status || '';
-      const reportReady = !!diagnosis?.report?.generatedAt || status === 'submitted' || status === 'published';
-      const progress = reportReady ? 'done' : (status === 'draft' ? 'draft' : 'none');
+      const progress = status === 'submitted' || status === 'published' ? 'done' : (status === 'draft' ? 'draft' : 'none');
       return {
         id: sale._id,
         number: sale.number || null,
@@ -192,16 +191,10 @@ export const saveDiagnosis = async (req, res) => {
   if (submit && !sections.some((section) => section.rating)) {
     return res.status(400).json({ error: 'Marca al menos un apartado antes de enviar' });
   }
-  if (submit && !existing?.report?.generatedAt) {
-    return res.status(400).json({ error: 'Genera el reporte antes de enviarlo a la empresa' });
-  }
   const generalNote = String(req.body?.generalNote || '').trim().slice(0, 1000);
   const sectionsChanged = existing && JSON.stringify(existing.sections || []) !== JSON.stringify(sections);
   const mileageChanged = existing && Number(existing.mileage) !== Number(mileage);
   const noteChanged = existing && String(existing.generalNote || '') !== generalNote;
-  if (submit && (sectionsChanged || mileageChanged || noteChanged)) {
-    return res.status(400).json({ error: 'El reporte quedó desactualizado. Genéralo de nuevo antes de enviar.' });
-  }
 
   const diagnosis = existing || new TechnicianDiagnosis({
     companyId: ctx.dataCompanyId,
@@ -217,26 +210,37 @@ export const saveDiagnosis = async (req, res) => {
   if (!submit && (sectionsChanged || mileageChanged || noteChanged)) {
     diagnosis.report = { headline: '', vehicleLine: '', sections: [], summary: '', recommendations: [], generatedAt: null };
   }
-  if (submit) {
-    diagnosis.status = 'submitted';
-    diagnosis.submittedAt = new Date();
-  } else {
-    diagnosis.status = 'draft';
-  }
+  diagnosis.status = 'draft';
   await diagnosis.save();
-  if (submit) {
-    try {
-      await notifyDiagnosisSubmitted(diagnosis);
-    } catch (err) {
-      logger.error('diagnosis.notify.error', { error: err?.message });
-    }
-  }
-
   if (mileage != null) {
     sale.vehicle = sale.vehicle || {};
     sale.vehicle.mileage = mileage;
     sale.markModified('vehicle');
     await sale.save();
+  }
+  if (submit) {
+    try {
+      diagnosis.report = await generateTechnicianReport({
+        plate: diagnosis.plate,
+        mileage: diagnosis.mileage,
+        customerName: sale.customer?.name || '',
+        vehicle: [sale.vehicle?.brand, sale.vehicle?.line, sale.vehicle?.year].filter(Boolean).join(' '),
+        sections: diagnosis.sections,
+        generalNote: diagnosis.generalNote || ''
+      });
+    } catch (err) {
+      const status = err instanceof DiagnosisProviderError ? err.httpStatus : 500;
+      logger.error('technician.report.error', { error: err?.message });
+      return res.status(status).json({ error: err?.message || 'No se pudo enviar el reporte' });
+    }
+    diagnosis.status = 'submitted';
+    diagnosis.submittedAt = new Date();
+    await diagnosis.save();
+    try {
+      await notifyDiagnosisSubmitted(diagnosis);
+    } catch (err) {
+      logger.error('diagnosis.notify.error', { error: err?.message });
+    }
   }
 
   res.json({ diagnosis: publicDiagnosis(diagnosis) });

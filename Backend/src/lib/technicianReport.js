@@ -39,8 +39,7 @@ No calcules porcentajes.
 Cada apartado conserva la calificación tal como llega.
 Si el apartado tiene nota, la primera frase debe incluir esa nota casi textual, entre comillas, y las siguientes una o dos frases dicen qué implica para el uso del vehículo. No omitas ni suavices la nota.
 Si el apartado no tiene nota, escribe una sola frase con la calificación y nada más.
-El resumen recorre primero lo marcado Mal, después lo Regular y al final la nota general. Menciona cada nota, no un estado genérico.
-Si llega una nota general, incorpórala al resumen. No la conviertas en una falla nueva.
+El resumen tiene como máximo 3 renglones y no pasa de 280 caracteres. Sé directo: primero los apartados en Mal, luego los Regular, y al final la nota general si existe. No expliques consecuencias, no repitas las notas de cada apartado y no menciones lo que está Bien.
 Las recomendaciones son acciones concretas sacadas solo de lo marcado Regular o Mal y de sus notas. Si no hay nada en Regular o Mal, deja la lista vacía.
 No uses markdown.`;
 
@@ -108,7 +107,7 @@ export async function generateTechnicianReport(payload) {
       rating: String(section.rating || '').slice(0, 20),
       text: String(section.text || '').slice(0, 1400)
     })),
-    summary: String(parsed.summary || '').slice(0, 1600),
+    summary: String(parsed.summary || '').slice(0, 280),
     recommendations: (Array.isArray(parsed.recommendations) ? parsed.recommendations : [])
       .map((item) => String(item || '').trim())
       .filter(Boolean)

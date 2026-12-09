@@ -74,11 +74,25 @@
     .cp-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
     .cp-tab { background: #fff; color: #334155; padding: 12px 8px; box-shadow: 0 4px 14px rgba(15, 23, 42, .05); }
     .cp-tab.cp-on { background: #2563eb; color: #fff; }
-    .cp-row { border-bottom: 1px solid #cbd5e1; padding: 14px 2px; }
-    .cp-row:last-child { border-bottom: 0; }
+    .cp-row { border: 1px solid #e2e8f0; border-radius: 16px; padding: 14px; margin-bottom: 12px; background: #fff; }
+    .cp-row:last-child { margin-bottom: 0; }
     .cp-row-head, .cp-line { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+    #servicesList .cp-row-head { padding-bottom: 10px; border-bottom: 1px solid #e2e8f0; }
     .cp-muted { color: #64748b; font-size: .85rem; margin: 2px 0 0; }
-    .cp-lines { margin-top: 8px; }
+    .cp-lines { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .cp-line {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+    }
+    .cp-brief {
+      margin: 6px 0 0;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
     .cp-empty { text-align: center; color: #64748b; padding: 28px 8px; }
     .cp-report { border-bottom: 1px solid #cbd5e1; padding: 16px 0 18px; }
     .cp-report:last-child { border-bottom: 0; }
@@ -172,6 +186,6 @@
       </div>
     </div>
   </div>
-  <script type="module" src="assets/js/cliente.js?v=20261209f"></script>
+  <script type="module" src="assets/js/cliente.js?v=20261209g"></script>
 </body>
 </html>

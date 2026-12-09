@@ -1119,6 +1119,25 @@ function pieBackground(score) {
   return `conic-gradient(#15803d 0 ${bien}%, #d97706 ${bien}% ${regularEnd}%, #dc2626 ${regularEnd}% ${regularEnd + mal}%)`;
 }
 
+function briefFindings(sheet) {
+  const mal = [];
+  const regular = [];
+  for (const section of sheet.sections || []) {
+    const rating = String(section.rating || '').toLowerCase();
+    const title = String(section.title || '').trim();
+    if (!title) continue;
+    if (rating.startsWith('mal')) mal.push(title);
+    else if (rating.startsWith('reg')) regular.push(title);
+  }
+  const parts = [];
+  if (mal.length) parts.push(`Mal: ${mal.join(', ')}.`);
+  if (regular.length) parts.push(`Regular: ${regular.join(', ')}.`);
+  const note = String(sheet.generalNote || '').trim();
+  if (note) parts.push(`Nota: ${note}.`);
+  if (!parts.length) return 'En buen estado.';
+  return parts.join(' ');
+}
+
 function renderDiagnosisSheet(sheet) {
   const score = sheet.score || {};
   const sections = (sheet.sections || []).map((section) => {
@@ -1153,7 +1172,7 @@ function renderDiagnosisSheet(sheet) {
             <button type="button" data-download="${escapeHtml(sheet.id)}" data-km="${sheet.mileage ?? ''}" class="cp-submit" style="width:auto;padding:8px 14px;">PDF</button>
           </div>
           <p style="margin:10px 0 0;"><strong>${escapeHtml(score.label || '')}</strong></p>
-          <p style="margin:6px 0 0;">${escapeHtml(sheet.summary || '')}</p>
+          <p class="cp-brief">${escapeHtml(briefFindings(sheet))}</p>
         </div>
       </div>
       ${sections}

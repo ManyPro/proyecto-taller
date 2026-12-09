@@ -152,7 +152,7 @@
       return;
     }
     panel.innerHTML = `
-      <p class="tp-legend"><span><i style="background:#ef4444"></i>Sin empezar</span><span><i style="background:#f97316"></i>Borrador</span><span><i style="background:#22c55e"></i>Reporte listo</span></p>
+      <p class="tp-legend"><span><i style="background:#ef4444"></i>Sin empezar</span><span><i style="background:#f97316"></i>Borrador</span><span><i style="background:#22c55e"></i>Enviado</span></p>
       <div class="tp-bubbles">${sales.map((sale) => `
       <button type="button" class="tp-bubble ${bubbleClass(sale.progress)}" data-sale="${sale.id}">
         <strong>${escapeHtml(sale.plate)}</strong>
@@ -222,20 +222,13 @@
         <textarea id="sheetGeneralNote" class="tp-input tp-extra-note" maxlength="1000" ${locked ? 'disabled' : ''} placeholder="Notas libres del vehículo">${escapeHtml(state.diagnosis?.generalNote || '')}</textarea>
       </div>
       </div>
-      <div id="reportBox"></div>
       <div id="sheetFeedback" class="tp-feedback"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top: 12px;">
-        ${locked ? '' : '<button type="button" id="saveDraft" class="tp-btn tp-btn-secondary">Guardar borrador</button>'}
-        ${locked ? '' : '<button type="button" id="makeReport" class="tp-btn tp-btn-secondary">Generar reporte</button>'}
-        ${locked ? '' : '<button type="button" id="sendSheet" class="tp-btn tp-btn-primary">Enviar a la empresa</button>'}
-        <button type="button" id="printReport" class="tp-btn tp-btn-secondary">Imprimir reporte</button>
+        ${locked ? '<p style="margin:0;">Enviado a la empresa.</p>' : '<button type="button" id="saveDraft" class="tp-btn tp-btn-secondary">Guardar borrador</button><button type="button" id="sendSheet" class="tp-btn tp-btn-primary">Enviar a la empresa</button>'}
       </div>
     `;
-    renderReport(state.diagnosis?.report);
     document.getElementById('saveDraft')?.addEventListener('click', () => persist(false));
     document.getElementById('sendSheet')?.addEventListener('click', () => persist(true));
-    document.getElementById('makeReport')?.addEventListener('click', makeReport);
-    document.getElementById('printReport')?.addEventListener('click', printReport);
   }
 
   function collectSections() {
@@ -267,64 +260,6 @@
     } catch (err) {
       feedback.className = 'tp-feedback error';
       feedback.textContent = err.message || 'No se pudo guardar';
-    }
-  }
-
-  async function makeReport() {
-    const feedback = document.getElementById('sheetFeedback');
-    feedback.className = 'tp-feedback';
-    feedback.textContent = 'Guardando y generando el reporte...';
-    try {
-      const saved = await api('/api/v1/technician/diagnosis', {
-        method: 'PUT',
-        body: JSON.stringify({
-          saleId: state.sale.id,
-          mileage: document.getElementById('sheetMileage')?.value,
-          generalNote: document.getElementById('sheetGeneralNote')?.value || '',
-          sections: collectSections(),
-          submit: false
-        })
-      });
-      const data = await api(`/api/v1/technician/diagnosis/${saved.diagnosis.id}/report`, { method: 'POST' });
-      state.diagnosis = data.diagnosis;
-      renderReport(state.diagnosis.report);
-      feedback.textContent = 'Reporte listo. Revísalo y luego envíalo a la empresa.';
-    } catch (err) {
-      feedback.className = 'tp-feedback error';
-      feedback.textContent = err.message || 'No se pudo generar el reporte';
-    }
-  }
-
-  function renderReport(report) {
-    const box = document.getElementById('reportBox');
-    if (!box) return;
-    if (!report) {
-      box.innerHTML = '';
-      return;
-    }
-    box.innerHTML = `
-      <div class="tp-section">
-        <h3 style="margin-top:0;">${escapeHtml(report.headline || 'Informe')}</h3>
-        <p>${escapeHtml(report.vehicleLine || '')}</p>
-        ${(report.sections || []).map((section) => `<p><strong>${escapeHtml(section.title)} · ${escapeHtml(section.rating)}</strong><br>${escapeHtml(section.text || '')}</p>`).join('')}
-        <p><strong>Resumen</strong><br>${escapeHtml(report.summary || '')}</p>
-        ${(report.recommendations || []).length ? `<p><strong>Recomendaciones</strong></p><ul>${report.recommendations.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : ''}
-      </div>
-    `;
-  }
-
-  async function printReport() {
-    if (!state.diagnosis?.report || !state.diagnosis?.id) {
-      alert('Todavía no hay un reporte generado.');
-      return;
-    }
-    try {
-      const blob = await api(`/api/v1/technician/diagnosis/${state.diagnosis.id}/pdf`);
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (err) {
-      alert(err.message || 'No se pudo abrir el PDF');
     }
   }
 

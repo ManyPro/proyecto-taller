@@ -54,6 +54,48 @@ function specFor(scale) {
   };
 }
 
+function briefFindings(sections, generalNote) {
+  const mal = [];
+  const regular = [];
+  for (const section of sections || []) {
+    const rating = clean(section.rating).toLowerCase();
+    const title = clean(section.title);
+    if (!title) continue;
+    if (rating.startsWith('mal')) mal.push(title);
+    else if (rating.startsWith('reg')) regular.push(title);
+  }
+  const parts = [];
+  if (mal.length) parts.push(`Mal: ${mal.join(', ')}.`);
+  if (regular.length) parts.push(`Regular: ${regular.join(', ')}.`);
+  const note = clean(generalNote);
+  if (note) parts.push(`Nota: ${note}.`);
+  if (!parts.length) return 'En buen estado.';
+  return parts.join(' ');
+}
+
+function fitLines(doc, text, font, size, width, maxLines) {
+  const value = clean(text);
+  if (!value) return '';
+  doc.font(font).fontSize(size);
+  const measure = (sample) => doc.heightOfString(sample, { width, lineGap: 0 });
+  const limit = measure('Ág') * maxLines + 0.5;
+  if (measure(value) <= limit) return value;
+  let low = 0;
+  let high = value.length;
+  let best = '';
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const candidate = `${value.slice(0, mid).trimEnd()}…`;
+    if (measure(candidate) <= limit) {
+      best = candidate;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return best || `${value.slice(0, 40).trimEnd()}…`;
+}
+
 function textHeight(doc, text, font, size, width) {
   doc.font(font).fontSize(size);
   return doc.heightOfString(text || ' ', { width, lineGap: 0 });
@@ -207,7 +249,10 @@ function measureBody(doc, model, spec, columns, width) {
   height += textHeight(doc, model.title, 'Helvetica-Bold', spec.titleSize, width) + spec.gap;
   if (model.facts) height += textHeight(doc, model.facts, 'Helvetica', spec.factSize, width) + spec.gap;
   height += pieBlock(spec) + spec.gap;
-  if (model.summary) height += textHeight(doc, model.summary, 'Helvetica', spec.summarySize, width) + spec.gap;
+  if (model.summary) {
+    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 3);
+    height += textHeight(doc, shown, 'Helvetica', spec.summarySize, width) + spec.gap;
+  }
   if (model.sections.length) {
     height += spec.headSize + spec.gap;
     const colW = columnWidth(width, columns);
@@ -280,8 +325,9 @@ function drawBody(doc, model, layout, left, width, startY) {
   y += pieInner + spec.gap;
 
   if (model.summary) {
-    const summaryH = textHeight(doc, model.summary, 'Helvetica', spec.summarySize, width);
-    write(doc, model.summary, left, y, 'Helvetica', spec.summarySize, width);
+    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 3);
+    const summaryH = textHeight(doc, shown, 'Helvetica', spec.summarySize, width);
+    write(doc, shown, left, y, 'Helvetica', spec.summarySize, width);
     y += summaryH + spec.gap;
   }
 
@@ -343,7 +389,7 @@ export function buildDiagnosisPdf({
     when: dateLabel(publishedAt),
     title: up(report?.headline) || 'INFORME DE DIAGNÓSTICO',
     facts,
-    summary: up(report?.summary),
+    summary: up(briefFindings(paired, generalNote)),
     generalNote: up(generalNote),
     sections: paired.filter((section) => section.title || section.rating),
     score
