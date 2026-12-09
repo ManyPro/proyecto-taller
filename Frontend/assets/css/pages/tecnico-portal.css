@@ -951,6 +951,11 @@ body.theme-light .tp-input {
   font-size: 0.88rem;
 }
 
+.tp-feedback.ok {
+  color: #166534;
+  font-weight: 700;
+}
+
 .tp-feedback.error {
   color: #fca5a5;
 }

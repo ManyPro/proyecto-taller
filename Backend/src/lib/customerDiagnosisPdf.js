@@ -54,23 +54,71 @@ function specFor(scale) {
   };
 }
 
-function briefFindings(sections, generalNote) {
+function wordList(text) {
+  return clean(text).split(' ').filter(Boolean);
+}
+
+function limitWords(text, max) {
+  const value = clean(text);
+  const list = wordList(value);
+  if (list.length <= max) return value;
+  let cut = list.slice(0, max).join(' ');
+  const stop = Math.max(cut.lastIndexOf('.'), cut.lastIndexOf('!'), cut.lastIndexOf('?'));
+  if (stop > 80) return cut.slice(0, stop + 1);
+  return `${cut.replace(/[,:;\s]+$/, '')}.`;
+}
+
+function joinNames(names) {
+  if (names.length <= 1) return names[0] || '';
+  if (names.length === 2) return `${names[0]} y ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+}
+
+function storedSummary(text) {
+  const value = clean(text);
+  if (!value) return '';
+  if (/^(mal|regular)\s*:/i.test(value)) return '';
+  if (wordList(value).length > 70) return '';
+  return limitWords(value, 60);
+}
+
+function actionSummary(sections, generalNote) {
   const mal = [];
-  const regular = [];
+  const watch = [];
   for (const section of sections || []) {
     const rating = clean(section.rating).toLowerCase();
     const title = clean(section.title);
+    const note = clean(section.note);
     if (!title) continue;
-    if (rating.startsWith('mal')) mal.push(title);
-    else if (rating.startsWith('reg')) regular.push(title);
+    if (rating.startsWith('mal')) mal.push({ title, note });
+    else if (rating.startsWith('reg')) watch.push({ title, note });
   }
-  const parts = [];
-  if (mal.length) parts.push(`Mal: ${mal.join(', ')}.`);
-  if (regular.length) parts.push(`Regular: ${regular.join(', ')}.`);
+  const sentences = [];
+  const malNotes = mal.filter((item) => item.note);
+  const watchNotes = watch.filter((item) => item.note);
+  if (!mal.length && !watch.length) {
+    const note = clean(generalNote);
+    return limitWords(note ? `El estado general es bueno. ${note}` : 'El estado general es bueno. No hay trabajos urgentes.', 60);
+  }
+  if (mal.length > 3) {
+    sentences.push('El estado general requiere intervención antes de seguir usando el vehículo.');
+  } else if (mal.length) {
+    sentences.push(`El estado general requiere intervenir ${joinNames(mal.map((item) => item.title))}.`);
+  } else {
+    sentences.push('El estado general tiene observaciones y no hay puntos en mal.');
+  }
+  for (const item of malNotes.slice(0, 2)) {
+    sentences.push(`En ${item.title} hay que actuar porque el técnico anotó: ${item.note.replace(/[.]+$/, '')}.`);
+  }
+  if (!malNotes.length && mal.length > 3) {
+    sentences.push(`Lo primero es revisar ${joinNames(mal.slice(0, 3).map((item) => item.title))}.`);
+  }
+  if (watchNotes[0]) {
+    sentences.push(`También ${watchNotes[0].title}, que está regular: ${watchNotes[0].note.replace(/[.]+$/, '')}.`);
+  }
   const note = clean(generalNote);
-  if (note) parts.push(`Nota: ${note}.`);
-  if (!parts.length) return 'En buen estado.';
-  return parts.join(' ');
+  if (note) sentences.push(note.endsWith('.') ? note : `${note}.`);
+  return limitWords(sentences.join(' '), 60);
 }
 
 function fitLines(doc, text, font, size, width, maxLines) {
@@ -250,7 +298,7 @@ function measureBody(doc, model, spec, columns, width) {
   if (model.facts) height += textHeight(doc, model.facts, 'Helvetica', spec.factSize, width) + spec.gap;
   height += pieBlock(spec) + spec.gap;
   if (model.summary) {
-    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 3);
+    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 6);
     height += textHeight(doc, shown, 'Helvetica', spec.summarySize, width) + spec.gap;
   }
   if (model.sections.length) {
@@ -325,7 +373,7 @@ function drawBody(doc, model, layout, left, width, startY) {
   y += pieInner + spec.gap;
 
   if (model.summary) {
-    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 3);
+    const shown = fitLines(doc, model.summary, 'Helvetica', spec.summarySize, width, 6);
     const summaryH = textHeight(doc, shown, 'Helvetica', spec.summarySize, width);
     write(doc, shown, left, y, 'Helvetica', spec.summarySize, width);
     y += summaryH + spec.gap;
@@ -389,7 +437,7 @@ export function buildDiagnosisPdf({
     when: dateLabel(publishedAt),
     title: up(report?.headline) || 'INFORME DE DIAGNÓSTICO',
     facts,
-    summary: up(briefFindings(paired, generalNote)),
+    summary: up(storedSummary(report?.summary) || actionSummary(paired, generalNote)),
     generalNote: up(generalNote),
     sections: paired.filter((section) => section.title || section.rating),
     score

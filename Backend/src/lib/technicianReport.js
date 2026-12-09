@@ -39,9 +39,19 @@ No calcules porcentajes.
 Cada apartado conserva la calificación tal como llega.
 Si el apartado tiene nota, la primera frase debe incluir esa nota casi textual, entre comillas, y las siguientes una o dos frases dicen qué implica para el uso del vehículo. No omitas ni suavices la nota.
 Si el apartado no tiene nota, escribe una sola frase con la calificación y nada más.
-El resumen tiene como máximo 3 renglones y no pasa de 280 caracteres. Sé directo: primero los apartados en Mal, luego los Regular, y al final la nota general si existe. No expliques consecuencias, no repitas las notas de cada apartado y no menciones lo que está Bien.
+El resumen es un solo párrafo de máximo 60 palabras. Si basta con menos, usa menos. Es el estado general y lo más importante que hay que hacer, explicando por qué con las notas del técnico. No enumeres los apartados como la planilla (no escribas "Mal: frenos, batería"). No des precios. No inventes fallas, repuestos ni causas que no estén en las notas o en la calificación. Prioriza lo marcado Mal y las notas que indican un trabajo o un riesgo. Si todo está Bien y no hay notas, dilo en una frase. Tiene que leerse coherente.
 Las recomendaciones son acciones concretas sacadas solo de lo marcado Regular o Mal y de sus notas. Si no hay nada en Regular o Mal, deja la lista vacía.
 No uses markdown.`;
+
+function limitWords(text, max) {
+  const cleanText = String(text || '').replace(/\s+/g, ' ').trim();
+  const list = cleanText.split(' ').filter(Boolean);
+  if (list.length <= max) return cleanText;
+  let cut = list.slice(0, max).join(' ');
+  const stop = Math.max(cut.lastIndexOf('.'), cut.lastIndexOf('!'), cut.lastIndexOf('?'));
+  if (stop > 80) return cut.slice(0, stop + 1);
+  return `${cut.replace(/[,:;\s]+$/, '')}.`;
+}
 
 function extractOutputText(response) {
   if (!response) return '';
@@ -107,7 +117,7 @@ export async function generateTechnicianReport(payload) {
       rating: String(section.rating || '').slice(0, 20),
       text: String(section.text || '').slice(0, 1400)
     })),
-    summary: String(parsed.summary || '').slice(0, 280),
+    summary: limitWords(parsed.summary, 60),
     recommendations: (Array.isArray(parsed.recommendations) ? parsed.recommendations : [])
       .map((item) => String(item || '').trim())
       .filter(Boolean)

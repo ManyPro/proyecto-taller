@@ -240,31 +240,34 @@ export const saveDiagnosis = async (req, res) => {
     await sale.save();
   }
   if (submit) {
-    try {
-      diagnosis.report = await generateTechnicianReport({
-        plate: diagnosis.plate,
-        mileage: diagnosis.mileage,
-        customerName: sale.customer?.name || '',
-        vehicle: [sale.vehicle?.brand, sale.vehicle?.line, sale.vehicle?.year].filter(Boolean).join(' '),
-        sections: diagnosis.sections,
-        generalNote: diagnosis.generalNote || ''
-      });
-    } catch (err) {
-      const status = err instanceof DiagnosisProviderError ? err.httpStatus : 500;
-      logger.error('technician.report.error', { error: err?.message });
-      return res.status(status).json({ error: err?.message || 'No se pudo enviar el reporte' });
-    }
     diagnosis.status = 'submitted';
     diagnosis.submittedAt = new Date();
     await diagnosis.save();
-    try {
-      await notifyDiagnosisSubmitted(diagnosis);
-    } catch (err) {
-      logger.error('diagnosis.notify.error', { error: err?.message });
-    }
+    res.json({ sent: true, diagnosis: publicDiagnosis(diagnosis, { omitReport: true }) });
+    const reportInput = {
+      plate: diagnosis.plate,
+      mileage: diagnosis.mileage,
+      customerName: sale.customer?.name || '',
+      vehicle: [sale.vehicle?.brand, sale.vehicle?.line, sale.vehicle?.year].filter(Boolean).join(' '),
+      sections: diagnosis.sections,
+      generalNote: diagnosis.generalNote || ''
+    };
+    const pendingDiagnosis = diagnosis;
+    setImmediate(() => {
+      generateTechnicianReport(reportInput)
+        .then(async (report) => {
+          pendingDiagnosis.report = report;
+          await pendingDiagnosis.save();
+          await notifyDiagnosisSubmitted(pendingDiagnosis);
+        })
+        .catch((err) => {
+          logger.error('technician.report.error', { error: err?.message });
+        });
+    });
+    return;
   }
 
-  res.json({ diagnosis: publicDiagnosis(diagnosis, { omitReport: submit }) });
+  res.json({ diagnosis: publicDiagnosis(diagnosis) });
 };
 
 export const createReport = async (req, res) => {
