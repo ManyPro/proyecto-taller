@@ -1182,7 +1182,13 @@ if(typeof window !== 'undefined' && window.addEventListener) {
       paintDiagnosisBadge(Number(data.pending) || 0);
     }catch(e){ /* silent */ }
   }
-  function startPolling(){ if(polling) return; polling = setInterval(() => { fetchNotifications(); fetchPendingDiagnoses(); }, 30000); fetchNotifications(); fetchPendingDiagnoses(); }
+  function startPolling(){
+    if(polling) return;
+    polling = setInterval(fetchNotifications, 30000);
+    setInterval(fetchPendingDiagnoses, 3000);
+    fetchNotifications();
+    fetchPendingDiagnoses();
+  }
   
   // Conectar SSE para recibir notificaciones en tiempo real
   let notificationSSE = null;
@@ -1225,8 +1231,8 @@ if(typeof window !== 'undefined' && window.addEventListener) {
       notificationSSE.addEventListener('notification', (e) => {
         try{
           const data = JSON.parse(e.data);
-          // Refrescar notificaciones cuando llega una nueva
           fetchNotifications();
+          if(data?.type === 'diagnosis.submitted') fetchPendingDiagnoses();
         }catch(err){
           console.warn('Error parsing notification SSE:', err);
         }

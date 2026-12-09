@@ -22,7 +22,9 @@
     page: 1,
     search: '',
     history: null,
-    portal: null
+    portal: null,
+    dxPage: 1,
+    dxSearch: ''
   };
 
   let searchTimeout = null;
@@ -132,6 +134,18 @@
 
     document.getElementById('refreshDiagnosesBtn')?.addEventListener('click', (e) => {
       e.preventDefault();
+      loadDiagnoses();
+    });
+    document.getElementById('diagnosisPlateSearch')?.addEventListener('input', (e) => {
+      state.dxSearch = e.target.value || '';
+      state.dxPage = 1;
+      if (searchTimeout) clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => loadDiagnoses(), 300);
+    });
+    document.getElementById('diagnosesPages')?.addEventListener('click', (e) => {
+      const button = e.target.closest('[data-dx-page]');
+      if (!button) return;
+      state.dxPage = Number(button.dataset.dxPage) || 1;
       loadDiagnoses();
     });
     document.getElementById('diagnosesList')?.addEventListener('click', (e) => {
@@ -473,30 +487,48 @@
     }
   }
 
+  function renderDiagnosisPages(page, pages) {
+    const box = document.getElementById('diagnosesPages');
+    if (!box) return;
+    if (pages <= 1) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = Array.from({ length: pages }, (_, index) => {
+      const number = index + 1;
+      const on = number === page;
+      return `<button type="button" data-dx-page="${number}" class="px-3 py-1.5 rounded-lg text-sm font-semibold ${on ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">${number}</button>`;
+    }).join('');
+  }
+
   async function loadDiagnoses() {
     const list = document.getElementById('diagnosesList');
     if (!list) return;
     hideError('diagnosesError');
-    list.innerHTML = '<p class="text-slate-400 text-sm">Cargando...</p>';
+    const plate = state.dxSearch.trim();
+    const params = new URLSearchParams({ page: String(state.dxPage || 1) });
+    if (plate) params.set('plate', plate);
     try {
-      const data = await getAPI().get('/api/v1/technician-reviews');
+      const data = await getAPI().get(`/api/v1/technician-reviews?${params.toString()}`);
       const rows = data.diagnoses || [];
+      state.dxPage = data.page || 1;
+      renderDiagnosisPages(state.dxPage, data.pages || 1);
       if (!rows.length) {
-        list.innerHTML = '<p class="text-slate-400 text-sm">No hay diagnósticos enviados.</p>';
+        list.innerHTML = `<p class="text-slate-400 text-sm">${plate ? 'No hay diagnósticos con esa placa.' : 'No hay diagnósticos enviados.'}</p>`;
         return;
       }
       list.innerHTML = rows.map((row) => {
-        const report = row.report;
-        const sections = (report?.sections || []).map((section) => `<p class="text-sm text-slate-300"><strong>${escapeHtml(section.title)} · ${escapeHtml(section.rating)}</strong><br>${escapeHtml(section.text || '')}</p>`).join('');
         const pending = row.status === 'submitted';
+        const when = formatDate(row.publishedAt || row.submittedAt);
+        const km = Number.isFinite(Number(row.mileage)) ? `${Number(row.mileage).toLocaleString('es-CO')} km` : '';
+        const meta = [row.technicianName, km, when].filter(Boolean).join(' · ');
         return `
-          <article class="bg-slate-900/50 rounded-lg p-4 border border-slate-700/50">
-            <div class="flex flex-col md:flex-row md:justify-between gap-2 mb-2">
+          <article class="bg-slate-900/50 rounded-lg px-4 py-3 border border-slate-700/50 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div>
               <h4 class="text-lg font-bold text-white">${escapeHtml(row.plate || 'Sin placa')}</h4>
-              <p class="text-sm text-slate-400">${escapeHtml(row.technicianName || '')} · ${row.status === 'published' ? 'Publicado' : 'Pendiente de revisión'}</p>
+              <p class="text-sm text-slate-400">${escapeHtml(meta)} · ${pending ? 'Pendiente de revisión' : 'Publicado'}</p>
             </div>
-            ${report ? `<p class="text-white font-semibold">${escapeHtml(report.headline || '')}</p><p class="text-sm text-slate-300 mb-2">${escapeHtml(report.summary || '')}</p>${sections}` : '<p class="text-sm text-slate-400">Sin reporte.</p>'}
-            <div class="flex gap-2 mt-3">
+            <div class="flex gap-2">
               <button type="button" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm font-semibold" data-pdf="${row.id}">PDF</button>
               ${pending ? `<button type="button" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold" data-publish="${row.id}">Publicar</button>
               <button type="button" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm font-semibold" data-return="${row.id}">Devolver</button>` : ''}
@@ -506,6 +538,7 @@
       }).join('');
     } catch (error) {
       list.innerHTML = '';
+      renderDiagnosisPages(1, 1);
       showError('diagnosesError', error.message || 'Error al cargar diagnósticos');
     }
   }
@@ -547,14 +580,21 @@
     url.searchParams.set('token', token);
     const stream = new EventSource(url.toString());
     watchPending.stream = stream;
-    stream.addEventListener('diagnosis.pending', (event) => {
+    const applyPending = (event) => {
       try {
         const data = JSON.parse(event.data);
         paintPending(data.pending);
         const panel = document.getElementById('diagnosticosTab');
         if (panel && !panel.classList.contains('hidden')) loadDiagnoses();
       } catch { /* el conteo se vuelve a pedir al abrir la pestaña */ }
+    };
+    stream.addEventListener('diagnosis.pending', applyPending);
+    stream.addEventListener('notification', () => {
+      getAPI().get('/api/v1/technician-reviews/pending').then((data) => paintPending(data?.pending)).catch(() => {});
     });
+    setInterval(() => {
+      getAPI().get('/api/v1/technician-reviews/pending').then((data) => paintPending(data?.pending)).catch(() => {});
+    }, 3000);
   }
 
   async function reviewDiagnosis(id, action, note) {

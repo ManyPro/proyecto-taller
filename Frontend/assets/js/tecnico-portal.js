@@ -241,8 +241,17 @@
 
   async function persist(submit) {
     const feedback = document.getElementById('sheetFeedback');
+    const sendBtn = document.getElementById('sendSheet');
+    const saveBtn = document.getElementById('saveDraft');
     feedback.className = 'tp-feedback';
     feedback.textContent = submit ? 'Enviando...' : 'Guardando...';
+    if (submit) {
+      if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Enviando...';
+      }
+      if (saveBtn) saveBtn.disabled = true;
+    }
     try {
       const data = await api('/api/v1/technician/diagnosis', {
         method: 'PUT',
@@ -254,12 +263,21 @@
           submit
         })
       });
+      if (submit) {
+        state.diagnosis = null;
+        await loadJobs();
+        return;
+      }
       state.diagnosis = data.diagnosis;
-      feedback.textContent = submit ? 'Enviado. La empresa lo revisa antes de publicarlo.' : 'Borrador guardado.';
-      if (submit) renderSheet();
+      feedback.textContent = 'Borrador guardado.';
     } catch (err) {
       feedback.className = 'tp-feedback error';
       feedback.textContent = err.message || 'No se pudo guardar';
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Enviar a la empresa';
+      }
+      if (saveBtn) saveBtn.disabled = false;
     }
   }
 
