@@ -937,6 +937,24 @@ body.theme-light .tp-btn-secondary {
   color: inherit;
 }
 
+textarea.tp-note,
+textarea.tp-extra-note {
+  resize: none;
+  overflow-y: auto;
+}
+
+textarea.tp-note {
+  height: 72px;
+  min-height: 72px;
+  max-height: 72px;
+}
+
+textarea.tp-extra-note {
+  height: 96px;
+  min-height: 96px;
+  max-height: 96px;
+}
+
 .tp-input::placeholder {
   color: rgba(148, 163, 184, 0.8);
 }

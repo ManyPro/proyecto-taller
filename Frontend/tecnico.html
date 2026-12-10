@@ -6,7 +6,7 @@
   <title>M&M - Técnico</title>
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b" />
   <link rel="stylesheet" href="./assets/ui.css?v=20260339" />
-  <link rel="stylesheet" href="./assets/css/pages/tecnico-portal.css?v=20261209v4" />
+  <link rel="stylesheet" href="./assets/css/pages/tecnico-portal.css?v=20261210a" />
   <script src="./assets/js/config.js"></script>
   <style>
     .tp-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 16px; }
@@ -36,7 +36,12 @@
     .tp-rates { display: flex; gap: 8px; flex-wrap: wrap; }
     .tp-rates label { border: 1px solid #dbe3ee; border-radius: 999px; padding: 7px 12px; cursor: pointer; background: #f8fafc; }
     .tp-rates input { margin-right: 4px; }
-    .tp-note, .tp-extra-note { width: 100%; margin-top: 8px; border-radius: 14px; }
+    .tp-note, .tp-extra-note {
+      width: 100%; margin-top: 8px; border-radius: 14px;
+      resize: none; overflow-y: auto; box-sizing: border-box;
+    }
+    .tp-note { height: 72px; min-height: 72px; max-height: 72px; }
+    .tp-extra-note { height: 96px; min-height: 96px; max-height: 96px; }
     .tp-extra { margin-top: 18px; padding-top: 8px; }
     .tp-actions { display: flex; gap: 8px; align-items: center; }
     .tp-labor-row { border-bottom: 1px solid #cbd5e1; padding: 14px 2px; }
@@ -64,6 +69,6 @@
     <div id="jobsPanel"></div>
     <div id="laborPanel" class="hidden"></div>
   </div>
-  <script src="./assets/js/tecnico-portal.js?v=20261209v8"></script>
+  <script src="./assets/js/tecnico-portal.js?v=20261210a"></script>
 </body>
 </html>

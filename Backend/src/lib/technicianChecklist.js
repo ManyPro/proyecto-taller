@@ -2,6 +2,7 @@ export const TECHNICIAN_CHECKLIST = [
   { id: 'scanner', title: 'Scanner' },
   { id: 'fluidos', title: 'Fluidos' },
   { id: 'frenos', title: 'Frenos' },
+  { id: 'suspension', title: 'Suspensión' },
   { id: 'llantas', title: 'Llantas' },
   { id: 'luces', title: 'Luces' },
   { id: 'bateria', title: 'Batería' },
