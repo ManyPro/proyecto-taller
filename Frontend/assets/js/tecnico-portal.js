@@ -213,13 +213,13 @@
               <label><input type="radio" name="rate-${section.id}" value="${rating}" ${current.rating === rating ? 'checked' : ''} ${locked ? 'disabled' : ''}/> ${rating[0].toUpperCase()}${rating.slice(1)}</label>
             `).join('')}
           </div>
-          <textarea class="tp-input tp-note" data-note="${section.id}" maxlength="500" ${locked ? 'disabled' : ''} placeholder="Nota de este apartado">${escapeHtml(current.note || '')}</textarea>
+          <textarea class="tp-input tp-note" data-note="${section.id}" rows="2" maxlength="500" ${locked ? 'disabled' : ''} placeholder="Nota de este apartado">${escapeHtml(current.note || '')}</textarea>
         </div>`;
       }).join('')}
       <div class="tp-extra">
         <strong>Anotaciones</strong>
         <p style="margin:4px 0 0;font-size:.85rem;color:#64748b;">Algo que no entra en la lista.</p>
-        <textarea id="sheetGeneralNote" class="tp-input tp-extra-note" maxlength="1000" ${locked ? 'disabled' : ''} placeholder="Notas libres del vehículo">${escapeHtml(state.diagnosis?.generalNote || '')}</textarea>
+        <textarea id="sheetGeneralNote" class="tp-input tp-extra-note" rows="3" maxlength="1000" ${locked ? 'disabled' : ''} placeholder="Notas libres del vehículo">${escapeHtml(state.diagnosis?.generalNote || '')}</textarea>
       </div>
       </div>
       <div id="sheetFeedback" class="tp-feedback${locked ? ' ok' : ''}">${locked ? (state.diagnosis?.status === 'published' ? 'Enviado y publicado por la empresa.' : 'Enviado a la empresa. Ya pueden revisarlo.') : ''}</div>
