@@ -1361,15 +1361,7 @@ export function initQuotes({ getCompanyEmail }) {
                       return;
                     }
                     
-                    // Determinar tamaño de página dinámicamente
-                    const body = document.body;
-                    const html = document.documentElement;
-                    const contentHeight = Math.max(
-                      body?.scrollHeight || 0, body?.offsetHeight || 0, html?.clientHeight || 0, html?.scrollHeight || 0, html?.offsetHeight || 0
-                    );
-                    const mediaCartaMaxHeight = 800;
-                    const isMediaCarta = contentHeight <= mediaCartaMaxHeight;
-                    const pageSize = isMediaCarta ? 'MEDIA CARTA (5.5" x 8.5")' : 'CARTA COMPLETA (8.5" x 11")';
+                    const pageSize = 'CARTA (8.5" x 11")';
                     
                     const modal = document.createElement('div');
                     modal.id = 'page-size-modal';
@@ -1472,19 +1464,33 @@ export function initQuotes({ getCompanyEmail }) {
                   font-size: 11px;
                 }
                 
-                table th, table td {
+                table:not(.quote-table) th,
+                table:not(.quote-table) td {
                   padding: 8px 6px;
                   border: 1px solid #000;
                 }
                 
-                table th {
+                table:not(.quote-table) th {
                   font-weight: bold;
                   background: #f0f0f0;
                 }
+
+                table.quote-table {
+                  table-layout: fixed !important;
+                  width: 100% !important;
+                  border-collapse: collapse !important;
+                }
+                table.quote-table th,
+                table.quote-table td {
+                  box-sizing: border-box !important;
+                  width: auto !important;
+                  padding: 2px 4px !important;
+                  font-size: 11px !important;
+                  overflow-wrap: anywhere;
+                }
                 
-                /* Detectar tamaño de página automáticamente */
                 @page {
-                  size: auto;
+                  size: letter;
                   margin: 10mm;
                 }
                 
@@ -1492,22 +1498,23 @@ export function initQuotes({ getCompanyEmail }) {
                 @media print {
                   body {
                     margin: 0 !important;
-                    padding: 10mm !important;
-                    overflow: hidden !important;
+                    padding: 8mm !important;
                     font-size: 12px !important;
+                    -webkit-print-color-adjust: exact !important;
+                    print-color-adjust: exact !important;
                   }
                   
-                  /* Aumentar tamaño de fuente en impresión */
-                  h1, h2 {
-                    font-size: 2em !important;
-                  }
-                  
-                  table {
+                  table:not(.quote-table) {
                     font-size: 11px !important;
                   }
                   
-                  table th, table td {
-                    padding: 10px 8px !important;
+                  table:not(.quote-table) th,
+                  table:not(.quote-table) td {
+                    padding: 6px 4px !important;
+                  }
+
+                  table.quote-table tr {
+                    background: inherit;
                   }
                   
                   .tpl-total-line,
@@ -1543,15 +1550,6 @@ export function initQuotes({ getCompanyEmail }) {
             
             // Función para detectar si el contenido cabe en media carta y ajustar tamaño de página
             const detectAndSetPageSize = () => {
-              const body = win.document.body;
-              const html = win.document.documentElement;
-              
-              const contentHeight = Math.max(
-                body.scrollHeight, body.offsetHeight, html.clientHeight, html.scrollHeight, html.offsetHeight
-              );
-              
-              const mediaCartaMaxHeight = 800; // px (más tolerante)
-              
               let pageSizeStyle = win.document.getElementById('dynamic-page-size');
               if (!pageSizeStyle) {
                 pageSizeStyle = win.document.createElement('style');
@@ -1559,37 +1557,29 @@ export function initQuotes({ getCompanyEmail }) {
                 win.document.head.appendChild(pageSizeStyle);
               }
               
-              if (contentHeight <= mediaCartaMaxHeight) {
-                pageSizeStyle.textContent = `
-                  @page {
-                    size: 5.5in 8.5in;
-                    margin: 10mm;
-                  }
-                  @media print {
-                    body {
-                      max-height: 216mm !important;
-                    }
-                  }
-                `;
-                console.log('[exportPDF] ✅ Configurado para MEDIA CARTA (5.5" x 8.5")');
-              } else {
-                pageSizeStyle.textContent = `
-                  @page {
-                    size: letter;
-                    margin: 10mm;
-                  }
-                  @media print {
-                    body {
-                      max-height: 279mm !important;
-                    }
-                  }
-                `;
-                console.log('[exportPDF] ✅ Configurado para CARTA COMPLETA (8.5" x 11")');
-              }
+              pageSizeStyle.textContent = `
+                @page {
+                  size: letter;
+                  margin: 10mm;
+                }
+              `;
             };
             
             // Función robusta para ajustar posición del total
+            const stabilizeQuoteTable = () => {
+              const table = win.document.querySelector('table.quote-table');
+              if (!table || table.querySelector('colgroup')) return;
+              const group = win.document.createElement('colgroup');
+              [46, 16, 19, 19].forEach((width) => {
+                const col = win.document.createElement('col');
+                col.style.width = width + '%';
+                group.appendChild(col);
+              });
+              table.insertBefore(group, table.firstChild);
+            };
+
             const adjustTotalPosition = () => {
+              stabilizeQuoteTable();
               const table = win.document.querySelector('table.quote-table, table.remission-table');
               const totalLine = win.document.querySelector('.tpl-total-line');
               const totalBox = win.document.querySelector('.tpl-total-box');

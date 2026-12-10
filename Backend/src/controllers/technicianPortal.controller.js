@@ -14,6 +14,23 @@ import { buildDiagnosisPdf } from '../lib/customerDiagnosisPdf.js';
 import { publish } from '../lib/live.js';
 import { logger } from '../lib/logger.js';
 
+function companyMatch(ctx) {
+  const ids = [...new Set([ctx.dataCompanyId, ctx.sessionCompany?._id].filter(Boolean).map((id) => String(id)))];
+  return { $in: ids };
+}
+
+async function alignDraftChecklist(diagnosis) {
+  if (!diagnosis || diagnosis.status !== 'draft') return diagnosis;
+  const merged = normalizeChecklist(diagnosis.sections);
+  const before = (diagnosis.sections || []).map((section) => section.id).join('|');
+  const after = merged.map((section) => section.id).join('|');
+  if (before === after) return diagnosis;
+  diagnosis.sections = merged;
+  diagnosis.markModified('sections');
+  await diagnosis.save();
+  return diagnosis;
+}
+
 async function contextOf(req, res) {
   const ctx = await resolveTechnicianContext(req.company?.id, req.technician?.username, req.technician?.name);
   if (!ctx) {
@@ -129,13 +146,12 @@ export const technicianMe = async (req, res) => {
 export const listOpenSales = async (req, res) => {
   const ctx = await contextOf(req, res);
   if (!ctx) return;
-  const sales = await Sale.find({ companyId: ctx.dataCompanyId, status: 'draft' })
+  const sales = await Sale.find({ companyId: companyMatch(ctx), status: 'draft' })
     .select('number name customer vehicle createdAt technician')
     .sort({ createdAt: -1 })
-    .limit(200)
     .lean();
   const diagnoses = await TechnicianDiagnosis.find({
-    companyId: ctx.dataCompanyId,
+    companyId: companyMatch(ctx),
     saleId: { $in: sales.map((sale) => sale._id) }
   }).select('saleId status report.generatedAt').lean();
   const bySale = new Map(diagnoses.map((row) => [String(row.saleId), row]));
@@ -171,11 +187,13 @@ export const getDiagnosis = async (req, res) => {
   if (!ctx) return;
   const saleId = String(req.query.saleId || '');
   if (!mongoose.Types.ObjectId.isValid(saleId)) return res.status(400).json({ error: 'Venta inválida' });
-  const sale = await Sale.findOne({ _id: saleId, companyId: ctx.dataCompanyId, status: 'draft' })
+  const sale = await Sale.findOne({ _id: saleId, companyId: companyMatch(ctx), status: 'draft' })
     .select('number vehicle customer')
     .lean();
   if (!sale) return res.status(404).json({ error: 'La venta no está abierta' });
-  const diagnosis = await TechnicianDiagnosis.findOne({ companyId: ctx.dataCompanyId, saleId });
+  const diagnosis = await alignDraftChecklist(
+    await TechnicianDiagnosis.findOne({ companyId: companyMatch(ctx), saleId })
+  );
   res.json({
     sale: {
       id: sale._id,
@@ -195,10 +213,10 @@ export const saveDiagnosis = async (req, res) => {
   if (!ctx) return;
   const saleId = String(req.body?.saleId || '');
   if (!mongoose.Types.ObjectId.isValid(saleId)) return res.status(400).json({ error: 'Venta inválida' });
-  const sale = await Sale.findOne({ _id: saleId, companyId: ctx.dataCompanyId, status: 'draft' });
+  const sale = await Sale.findOne({ _id: saleId, companyId: companyMatch(ctx), status: 'draft' });
   if (!sale) return res.status(404).json({ error: 'La venta no está abierta' });
 
-  const existing = await TechnicianDiagnosis.findOne({ companyId: ctx.dataCompanyId, saleId });
+  const existing = await TechnicianDiagnosis.findOne({ companyId: companyMatch(ctx), saleId });
   if (existing && existing.status !== 'draft') {
     return res.status(409).json({ error: 'Esta planilla ya fue enviada. La empresa debe devolverla para editarla.' });
   }
