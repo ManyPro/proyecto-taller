@@ -104,6 +104,37 @@ test('el detalle del combo se imprime con nombre, cantidad y precios', () => {
   assert.doesNotMatch(rendered, /Sin ítems/);
 });
 
+test('el pie de la cotización oculta IVA en cero, muestra el descuento y omite el subtotal si no cambia el total', () => {
+  const out = normalizeTemplateHtml(quoteTable(healthyTbody));
+  assert.match(out, /\{\{#if Q\.showSubtotal\}\}/);
+  assert.match(out, /\{\{#if Q\.hasDiscount\}\}/);
+  assert.match(out, /\{\{#if Q\.hasIva\}\}/);
+
+  const hb = Handlebars.create();
+  hb.registerHelper('money', (v) => {
+    const n = Number(v || 0);
+    return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n);
+  });
+  const compile = hb.compile(out);
+
+  const plain = compile({
+    Q: { subtotal: 370000, discount: 0, hasDiscount: false, iva: 0, hasIva: false, showSubtotal: false, total: 370000 },
+    quote: { itemsGrouped: { hasCombos: false, hasProducts: false, hasServices: false, combos: [], products: [], services: [] } }
+  });
+  assert.doesNotMatch(plain, /SUBTOTAL/);
+  assert.doesNotMatch(plain, /IVA/);
+  assert.match(plain, /TOTAL/);
+
+  const withDiscount = compile({
+    Q: { subtotal: 370000, discount: 20000, hasDiscount: true, subtotalAfterDiscount: 350000, iva: 0, hasIva: false, showSubtotal: true, total: 350000 },
+    quote: { itemsGrouped: { hasCombos: false, hasProducts: false, hasServices: false, combos: [], products: [], services: [] } }
+  });
+  assert.match(withDiscount, /SUBTOTAL/);
+  assert.match(withDiscount, /DESCUENTO/);
+  assert.match(withDiscount, /20\.000/);
+  assert.doesNotMatch(withDiscount, /IVA/);
+});
+
 test('una remisión sigue usando sale.itemsGrouped', () => {
   const html = `<table class="remission-table"><tbody>
     {{#each sale.items}}
