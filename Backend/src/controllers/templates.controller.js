@@ -874,20 +874,21 @@ async function buildContext({ companyId, type, sampleType, sampleId, originalCom
         hasServices: services.length > 0
       };
 
-      let billableQuoteTotal = 0;
+      let grossQuoteTotal = 0;
       for (const item of (quoteObj.items || [])) {
         const sku = String(item.sku || '').toUpperCase();
         if (item.comboParent || sku.startsWith('CP-')) continue;
-        billableQuoteTotal += Number(item.subtotal) || ((Number(item.qty) > 0 ? Number(item.qty) : 1) * (Number(item.unitPrice) || 0));
+        grossQuoteTotal += Number(item.subtotal) || ((Number(item.qty) > 0 ? Number(item.qty) : 1) * (Number(item.unitPrice) || 0));
       }
-      if (quoteObj.discount && Number(quoteObj.discount.value) > 0) {
-        if (quoteObj.discount.type === 'percent') {
-          billableQuoteTotal -= billableQuoteTotal * Number(quoteObj.discount.value) / 100;
-        } else {
-          billableQuoteTotal -= Number(quoteObj.discount.value);
-        }
-      }
-      quoteObj.total = Math.max(0, billableQuoteTotal);
+      const printTotals = quotePrintTotals({
+        gross: grossQuoteTotal,
+        discount: quoteObj.discount,
+        ivaEnabled: quoteObj.ivaEnabled
+      });
+      quoteObj.subtotal = printTotals.subtotal;
+      quoteObj.iva = printTotals.iva;
+      quoteObj.total = printTotals.total;
+      quoteObj.discountAmount = printTotals.discount;
       
       // Mantener items originales para compatibilidad
       quoteObj.items = quoteObj.items.map(item => ({
@@ -931,43 +932,14 @@ async function buildContext({ companyId, type, sampleType, sampleId, originalCom
         quoteObj.vehicle = { plate: '', make: '', line: '', modelYear: '', displacement: '' };
       }
       ctx.quote = quoteObj;
-      
-      // Para cotizaciones con IVA habilitado, calcular subtotal, IVA y total
-      // Similar a como se hace para facturas en ventas
-      if (quoteObj.ivaEnabled) {
-        const subtotal = Number(quoteObj.total) || 0;
-        const iva = subtotal * 0.19;
-        const totalWithIva = subtotal + iva;
-        quoteObj.subtotal = subtotal;
-        quoteObj.iva = iva;
-        
-        // Crear objeto Q con valores calculados para cotizaciones con IVA
-        ctx.Q = {
-          subtotal: subtotal,
-          iva: iva,
-          total: totalWithIva,
-          'nº': quoteObj.number || '',
-          fecha: quoteObj.date || quoteObj.createdAt || new Date(),
-          P: quoteObj.itemsGrouped?.hasProducts || false,
-          S: quoteObj.itemsGrouped?.hasServices || false,
-          C: quoteObj.itemsGrouped?.hasCombos || false
-        };
-      } else {
-        // Para cotizaciones sin IVA, subtotal y total coinciden
-        const subtotal = Number(quoteObj.total) || 0;
-        quoteObj.subtotal = subtotal;
-        quoteObj.iva = 0;
-        ctx.Q = {
-          subtotal,
-          iva: 0,
-          total: subtotal,
-          'nº': quoteObj.number || '',
-          fecha: quoteObj.date || quoteObj.createdAt || new Date(),
-          P: quoteObj.itemsGrouped?.hasProducts || false,
-          S: quoteObj.itemsGrouped?.hasServices || false,
-          C: quoteObj.itemsGrouped?.hasCombos || false
-        };
-      }
+      ctx.Q = {
+        ...printTotals,
+        'nº': quoteObj.number || '',
+        fecha: quoteObj.date || quoteObj.createdAt || new Date(),
+        P: quoteObj.itemsGrouped?.hasProducts || false,
+        S: quoteObj.itemsGrouped?.hasServices || false,
+        C: quoteObj.itemsGrouped?.hasCombos || false
+      };
     }
   }
   // Pedido (order)
@@ -1251,6 +1223,77 @@ function renderHB(tpl, context) {
 
 // Sanitizador simple (server-side) para evitar <script> y atributos on*
 function sanitize(html=''){ if(!html) return ''; let out = String(html); out = out.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi,''); out = out.replace(/ on[a-z]+="[^"]*"/gi,''); out = out.replace(/ on[a-z]+='[^']*'/gi,''); return out; }
+
+/** Totales de cotización con las mismas reglas que la remisión: IVA solo si está activo y es mayor a 0, descuento solo si hay monto, subtotal solo si cambia el total. */
+function quotePrintTotals({ gross = 0, discount = null, ivaEnabled = false } = {}) {
+  const subtotal = Math.max(0, Math.round(Number(gross) || 0));
+  let discountAmount = 0;
+  if (discount && Number(discount.value) > 0) {
+    if (discount.type === 'percent') {
+      discountAmount = Math.round(subtotal * (Number(discount.value) / 100));
+    } else {
+      discountAmount = Math.round(Number(discount.amount ?? discount.value) || 0);
+    }
+  }
+  if (!Number.isFinite(discountAmount) || discountAmount < 0) discountAmount = 0;
+  if (discountAmount > subtotal) discountAmount = subtotal;
+  const hasDiscount = discountAmount > 0;
+  const subtotalAfterDiscount = Math.max(0, subtotal - discountAmount);
+  const iva = ivaEnabled && subtotalAfterDiscount > 0 ? Math.round(subtotalAfterDiscount * 0.19) : 0;
+  const hasIva = !!ivaEnabled && iva > 0;
+  return {
+    subtotal,
+    discount: discountAmount,
+    hasDiscount,
+    subtotalAfterDiscount,
+    iva,
+    hasIva,
+    showSubtotal: hasDiscount || hasIva,
+    showSubtotalAfterDiscount: hasDiscount && hasIva,
+    total: subtotalAfterDiscount + iva
+  };
+}
+
+const QUOTE_PRINT_TFOOT = `<tfoot>
+          {{#if Q.showSubtotal}}
+          <tr style="border-top: 2px solid #000;">
+            <td colspan="3" style="text-align: right; font-weight: bold; padding: 2px 4px;">SUBTOTAL</td>
+            <td style="text-align: right; font-weight: bold; padding: 2px 4px;">{{money Q.subtotal}}</td>
+          </tr>
+          {{/if}}
+          {{#if Q.hasDiscount}}
+          <tr>
+            <td colspan="3" style="text-align: right; padding: 2px 4px;">DESCUENTO</td>
+            <td style="text-align: right; padding: 2px 4px;">-{{money Q.discount}}</td>
+          </tr>
+          {{/if}}
+          {{#if Q.showSubtotalAfterDiscount}}
+          <tr>
+            <td colspan="3" style="text-align: right; font-weight: bold; padding: 2px 4px;">SUBTOTAL CON DESCUENTO</td>
+            <td style="text-align: right; font-weight: bold; padding: 2px 4px;">{{money Q.subtotalAfterDiscount}}</td>
+          </tr>
+          {{/if}}
+          {{#if Q.hasIva}}
+          <tr>
+            <td colspan="3" style="text-align: right; font-weight: bold; padding: 2px 4px;">IVA (19%)</td>
+            <td style="text-align: right; font-weight: bold; padding: 2px 4px;">{{money Q.iva}}</td>
+          </tr>
+          {{/if}}
+          <tr style="border-top: 2px solid #000;">
+            <td colspan="3" style="text-align: right; font-weight: bold; padding: 2px 4px;">TOTAL</td>
+            <td style="text-align: right; font-weight: bold; padding: 2px 4px;">{{money Q.total}}</td>
+          </tr>
+        </tfoot>`;
+
+function normalizeQuoteTableTfoot(html) {
+  if (!html || !html.includes('quote-table')) return html;
+  return html.replace(/<table([^>]*class="[^"]*quote-table[^"]*"[^>]*)>([\s\S]*?)<\/table>/gi, (full, attrs, inner) => {
+    if (!/<tfoot/i.test(inner)) return full;
+    if (inner.includes('Q.showSubtotal') && inner.includes('Q.hasDiscount') && inner.includes('Q.hasIva')) return full;
+    const next = inner.replace(/<tfoot[\s\S]*?<\/tfoot>/i, QUOTE_PRINT_TFOOT);
+    return `<table${attrs}>${next}</table>`;
+  });
+}
 
 /** Descuento / IVA / abono condicionales en tfoot de tablas remission-table (plantillas guardadas). */
 function normalizeSaleRemissionTableTfoot(html) {
@@ -1765,6 +1808,7 @@ export function normalizeTemplateHtml(html='') {
         }
       });
     }
+    output = normalizeQuoteTableTfoot(output);
   }
   
   // Para orden de trabajo - convertir a estructura agrupada
@@ -2317,38 +2361,11 @@ export async function previewTemplate(req, res) {
         hasServices: services.length > 0
       };
       
-      const ivaEnabled = quoteData.ivaEnabled || false;
-      const frontendTotal = Number(quoteData.totals?.total || 0);
-      const explicitDiscount = quoteData.discount;
-
-      let discountValue = 0;
-      let subtotalAfterDiscount = calculatedSubtotal;
-
-      if (explicitDiscount && Number(explicitDiscount.value) > 0) {
-        if (explicitDiscount.type === 'percent') {
-          discountValue = calculatedSubtotal * Number(explicitDiscount.value) / 100;
-        } else {
-          discountValue = Number(explicitDiscount.amount || explicitDiscount.value || 0);
-        }
-        discountValue = Math.max(0, discountValue);
-        if (discountValue > calculatedSubtotal) discountValue = calculatedSubtotal;
-        subtotalAfterDiscount = calculatedSubtotal - discountValue;
-      } else if (ivaEnabled && frontendTotal > 0) {
-        // Si IVA está activado: frontendTotal = (subtotal - discount) * 1.19
-        subtotalAfterDiscount = Math.round(frontendTotal / 1.19);
-        discountValue = Math.max(0, Math.round(calculatedSubtotal - subtotalAfterDiscount));
-        subtotalAfterDiscount = calculatedSubtotal - discountValue;
-      } else if (ivaEnabled && frontendTotal <= 0) {
-        discountValue = Math.max(0, calculatedSubtotal);
-        subtotalAfterDiscount = 0;
-      } else {
-        // Si IVA no está activado: frontendTotal = subtotal - discount
-        discountValue = Math.max(0, Math.round(calculatedSubtotal - frontendTotal));
-        subtotalAfterDiscount = calculatedSubtotal - discountValue;
-      }
-      
-      // Usar subtotalAfterDiscount como el subtotal base para cálculos
-      const subtotal = subtotalAfterDiscount;
+      const printTotals = quotePrintTotals({
+        gross: calculatedSubtotal,
+        discount: quoteData.discount,
+        ivaEnabled: quoteData.ivaEnabled
+      });
       
       ctx.quote = {
         number: quoteData.number || '',
@@ -2391,45 +2408,25 @@ export async function previewTemplate(req, res) {
           };
         }),
         itemsGrouped: itemsGrouped,
-        subtotal,
-        iva: 0,
-        total: subtotal,
-        ivaEnabled: ivaEnabled,
-        discount: discountValue > 0 ? { value: discountValue, type: 'fixed' } : null
+        subtotal: printTotals.subtotal,
+        iva: printTotals.iva,
+        total: printTotals.total,
+        ivaEnabled: !!quoteData.ivaEnabled,
+        discount: printTotals.hasDiscount ? {
+          type: quoteData.discount?.type || 'fixed',
+          value: Number(quoteData.discount?.value) || printTotals.discount,
+          amount: printTotals.discount
+        } : null
       };
-      
-      // Calcular IVA si está habilitado (sobre el subtotal después de descuento)
-      if (ivaEnabled) {
-        // Usar el total del frontend directamente para evitar discrepancias por redondeo
-        // El frontend ya calculó el total correctamente: (subtotal - discount) * 1.19
-        const totalWithIva = frontendTotal;
-        // Calcular IVA como la diferencia entre el total y el subtotal para garantizar consistencia
-        // Esto asegura que subtotal + iva = total exactamente
-        const iva = Math.round(totalWithIva - subtotal);
-        
-        ctx.quote.iva = iva;
-        ctx.Q = {
-          subtotal: subtotal,
-          iva: iva,
-          total: totalWithIva,
-          'nº': quoteData.number || '',
-          fecha: quoteData.date || new Date(),
-          P: itemsGrouped.hasProducts,
-          S: itemsGrouped.hasServices,
-          C: itemsGrouped.hasCombos
-        };
-      } else {
-        ctx.Q = {
-          subtotal: subtotal,
-          iva: 0,
-          total: subtotal,
-          'nº': quoteData.number || '',
-          fecha: quoteData.date || new Date(),
-          P: itemsGrouped.hasProducts,
-          S: itemsGrouped.hasServices,
-          C: itemsGrouped.hasCombos
-        };
-      }
+
+      ctx.Q = {
+        ...printTotals,
+        'nº': quoteData.number || '',
+        fecha: quoteData.date || new Date(),
+        P: itemsGrouped.hasProducts,
+        S: itemsGrouped.hasServices,
+        C: itemsGrouped.hasCombos
+      };
       
       if (debug) {
         console.log('[previewTemplate] ✅ Quote context actualizado con items:', {
@@ -2442,7 +2439,9 @@ export async function previewTemplate(req, res) {
             servicesCount: ctx.quote.itemsGrouped?.services?.length || 0,
             combosCount: ctx.quote.itemsGrouped?.combos?.length || 0
           },
-          ivaEnabled: ivaEnabled,
+          ivaEnabled: !!quoteData.ivaEnabled,
+          hasDiscount: printTotals.hasDiscount,
+          hasIva: printTotals.hasIva,
           total: ctx.quote.total
         });
       }

@@ -1319,7 +1319,11 @@ export function initQuotes({ getCompanyEmail }) {
             totals: {
               total: parseMoney(lblTotal.textContent) || 0
             },
-            ivaEnabled: ivaEnabled || false
+            ivaEnabled: ivaEnabled || false,
+            discount: currentDiscount.type && currentDiscount.value > 0 ? {
+              type: currentDiscount.type,
+              value: currentDiscount.value
+            } : null
           };
           
           // Si hay una cotización guardada, usar su ID para obtener datos reales
@@ -3285,7 +3289,11 @@ export function initQuotes({ getCompanyEmail }) {
           totals: {
             total: parseMoney(lblT?.textContent) || 0
           },
-          ivaEnabled: false
+          ivaEnabled: false,
+          discount: currentDiscount.type && currentDiscount.value > 0 ? {
+            type: currentDiscount.type,
+            value: currentDiscount.value
+          } : null
         };
         
         // Guardar contexto temporal para que exportPDF use los datos del modal

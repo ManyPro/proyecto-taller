@@ -4497,11 +4497,25 @@
           {{/unless}}{{/unless}}{{/unless}}
         </tbody>
         <tfoot>
-          {{#if quote.ivaEnabled}}
+          {{#if Q.showSubtotal}}
           <tr style="border-top: 2px solid #000;">
             <td colspan="3" style="text-align: right; font-weight: bold; padding: 2px 4px; font-size: 12.4px;">SUBTOTAL</td>
             <td style="text-align: right; font-weight: bold; padding: 2px 4px; font-size: 12.4px;">{{money Q.subtotal}}</td>
           </tr>
+          {{/if}}
+          {{#if Q.hasDiscount}}
+          <tr>
+            <td colspan="3" style="text-align: right; padding: 2px 4px; font-size: 12.4px;">DESCUENTO</td>
+            <td style="text-align: right; padding: 2px 4px; font-size: 12.4px;">-{{money Q.discount}}</td>
+          </tr>
+          {{/if}}
+          {{#if Q.showSubtotalAfterDiscount}}
+          <tr>
+            <td colspan="3" style="text-align: right; font-weight: bold; padding: 2px 4px; font-size: 12.4px;">SUBTOTAL CON DESCUENTO</td>
+            <td style="text-align: right; font-weight: bold; padding: 2px 4px; font-size: 12.4px;">{{money Q.subtotalAfterDiscount}}</td>
+          </tr>
+          {{/if}}
+          {{#if Q.hasIva}}
           <tr>
             <td colspan="3" style="text-align: right; font-weight: bold; padding: 2px 4px; font-size: 12.4px;">IVA (19%)</td>
             <td style="text-align: right; font-weight: bold; padding: 2px 4px; font-size: 12.4px;">{{money Q.iva}}</td>
@@ -4509,7 +4523,7 @@
           {{/if}}
           <tr style="border-top: 2px solid #000;">
             <td colspan="3" style="text-align: right; font-weight: bold; padding: 2px 4px; font-size: 12.4px;">TOTAL</td>
-            <td style="text-align: right; font-weight: bold; padding: 2px 4px; font-size: 12.4px;">{{#if quote.ivaEnabled}}{{money Q.total}}{{else}}{{money quote.total}}{{/if}}</td>
+            <td style="text-align: right; font-weight: bold; padding: 2px 4px; font-size: 12.4px;">{{money Q.total}}</td>
           </tr>
         </tfoot>
       </table>
