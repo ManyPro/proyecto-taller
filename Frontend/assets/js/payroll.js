@@ -790,8 +790,8 @@ async function loadAssignments(){
     
     if (!assignments || assignments.length === 0) {
       container.innerHTML = `<div class="p-4 text-center border border-dashed py-dashed rounded-lg text-sm py-muted">
-        <strong class="py-text">${htmlEscape(techName)}</strong> no tiene asignaciones personalizadas.<br/>
-        <span class="text-xs">Usará los valores por defecto de los conceptos.</span>
+        <strong class="py-text">${htmlEscape(techName)}</strong> no tiene conceptos asignados.<br/>
+        <span class="text-xs">Asigna un concepto para que aparezca en su liquidación.</span>
       </div>`;
       return;
     }
@@ -876,10 +876,10 @@ async function loadAssignments(){
       btn.addEventListener('click', async () => {
         const assignmentId = btn.getAttribute('data-id');
         const conceptId = btn.getAttribute('data-concept-id');
-        const concept = conceptMap.get(conceptId);
+        const concept = conceptMap.get(String(conceptId));
         const conceptName = concept ? concept.name : 'este concepto';
         
-        if (!confirm(`¿Eliminar la asignación personalizada de "${conceptName}" para ${htmlEscape(techName)}?\n\nEl técnico usará el valor por defecto del concepto.`)) {
+        if (!confirm(`¿Quitar el concepto "${conceptName}" de ${htmlEscape(techName)}?\n\nDejará de aparecer en su liquidación.`)) {
           return;
         }
         
@@ -887,14 +887,16 @@ async function loadAssignments(){
           btn.disabled = true;
           btn.textContent = '...';
           
-          // Buscar la asignación para obtener datos completos
           const assignment = assignments.find(a => String(a._id) === assignmentId);
-          if (assignment) {
-            await api.del('/api/v1/payroll/assignments', {
-              technicianName: techName,
-              conceptId: conceptId
-            });
-          }
+          if (!assignment) throw new Error('Asignación no encontrada');
+          const params = new URLSearchParams({
+            technicianName: techName,
+            conceptId: String(conceptId)
+          });
+          await api.del(`/api/v1/payroll/assignments?${params.toString()}`, {
+            technicianName: techName,
+            conceptId: String(conceptId)
+          });
           
           await loadAssignments();
         } catch (err) {

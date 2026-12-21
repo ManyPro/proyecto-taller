@@ -97,7 +97,7 @@ const http = {
   post: (path, payload) => coreRequest('POST', path, payload),
   put: (path, payload) => coreRequest('PUT', path, payload),
   patch: (path, payload) => coreRequest('PATCH', path, payload),
-  del: (path) => coreRequest('DELETE', path, null),
+  del: (path, payload) => coreRequest('DELETE', path, payload == null ? null : payload),
   upload: (path, files) => {
     const fd = new FormData();
     for (const f of files) fd.append('files[]', f);
@@ -136,7 +136,7 @@ const API = {
   post: (path, payload) => http.post(path, payload),
   put: (path, payload) => http.put(path, payload),
   patch: (path, payload) => http.patch(path, payload),
-  del: (path) => http.del(path),
+  del: (path, payload) => http.del(path, payload),
   
   gmail: {
     status: () => http.get('/api/v1/gmail/status'),

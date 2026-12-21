@@ -178,6 +178,7 @@ export const deleteConcept = async (req, res) => {
     if (result.deletedCount === 0) {
       return res.status(404).json({ error: 'Concepto no encontrado' });
     }
+    await TechnicianAssignment.deleteMany({ companyId: req.companyId, conceptId: id });
     res.status(204).end();
   } catch (err) {
     res.status(500).json({ error: 'Error al eliminar concepto', message: err.message });
@@ -205,7 +206,9 @@ export const upsertAssignment = async (req, res) => {
 
 export const removeAssignment = async (req, res) => {
   try {
-    const { technicianId, technicianName, conceptId } = req.body;
+    const technicianId = req.body?.technicianId || req.query?.technicianId;
+    const technicianName = req.body?.technicianName || req.query?.technicianName;
+    const conceptId = req.body?.conceptId || req.query?.conceptId;
     if (!conceptId) {
       return res.status(400).json({ error: 'conceptId requerido' });
     }
