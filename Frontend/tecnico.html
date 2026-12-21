@@ -6,8 +6,8 @@
   <title>M&M - Técnico</title>
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b" />
   <link rel="stylesheet" href="./assets/ui.css?v=20260339" />
-  <link rel="stylesheet" href="./assets/css/pages/tecnico-portal.css?v=20261210a" />
-  <script src="./assets/js/config.js?v=20261221e"></script>
+  <link rel="stylesheet" href="./assets/css/pages/tecnico-portal.css?v=20261221f" />
+  <script src="./assets/js/config.js?v=20261221f"></script>
   <style>
     .tp-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 16px; }
     .tp-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
@@ -48,6 +48,7 @@
     .tp-labor-row:last-child { border-bottom: 0; }
     .tp-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .85rem; margin: 0 0 12px; color: #475569; }
     .tp-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 999px; margin-right: 4px; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body data-page="tech-home" class="theme-light" data-theme="light">
@@ -66,9 +67,16 @@
       <button type="button" id="tabJobs" class="tp-btn tp-btn-primary">Trabajos</button>
       <button type="button" id="tabLabor" class="tp-btn tp-btn-secondary">Mano de obra</button>
     </div>
+    <form id="newOrderBox" class="tp-new-order">
+      <label class="tp-label" for="newOrderPlate">Nueva orden
+        <input id="newOrderPlate" class="tp-input" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PLACA" />
+      </label>
+      <button type="submit" id="newOrderBtn" class="tp-btn tp-btn-primary">Crear orden</button>
+      <p id="newOrderFeedback" class="tp-feedback"></p>
+    </form>
     <div id="jobsPanel"></div>
     <div id="laborPanel" class="hidden"></div>
   </div>
-  <script src="./assets/js/tecnico-portal.js?v=20261210a"></script>
+  <script src="./assets/js/tecnico-portal.js?v=20261221f"></script>
 </body>
 </html>

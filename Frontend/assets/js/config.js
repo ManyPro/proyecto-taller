@@ -58,7 +58,7 @@
   // Cache busting: Actualizar este número cuando se desplieguen cambios
   // Formato: YYYYMMDDHHMM (año, mes, día, hora, minuto)
   // Ejemplo: 202501141430 = 14 de enero de 2025, 14:30
-  window.APP_VERSION = window.APP_VERSION || '20261221e';
+  window.APP_VERSION = window.APP_VERSION || '20261221f';
 
   // Si hay una versión nueva publicada, recargar para no quedarse con archivos viejos en el celular.
   try {

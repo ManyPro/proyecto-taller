@@ -100,6 +100,7 @@
     document.body.dataset.theme = 'light';
     document.getElementById('tabJobs')?.addEventListener('click', () => showTab('jobs'));
     document.getElementById('tabLabor')?.addEventListener('click', () => showTab('labor'));
+    setupNewOrder();
     try {
       const me = await api('/api/v1/technician/me');
       document.getElementById('techHello').textContent = me.technician?.name || 'Técnico';
@@ -110,8 +111,61 @@
     }
   }
 
+  function setNewOrderVisible(show) {
+    document.getElementById('newOrderBox')?.classList.toggle('hidden', !show);
+  }
+
+  function setupNewOrder() {
+    const form = document.getElementById('newOrderBox');
+    const input = document.getElementById('newOrderPlate');
+    const feedback = document.getElementById('newOrderFeedback');
+    if (!form || !input) return;
+    const forceUpper = () => {
+      const start = input.selectionStart;
+      input.value = String(input.value || '').toUpperCase();
+      if (typeof start === 'number') input.setSelectionRange(start, start);
+    };
+    input.addEventListener('input', forceUpper);
+    input.addEventListener('blur', forceUpper);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      forceUpper();
+      const plate = String(input.value || '').trim().toUpperCase().replace(/\s+/g, '');
+      const button = document.getElementById('newOrderBtn');
+      if (feedback) {
+        feedback.className = 'tp-feedback';
+        feedback.textContent = '';
+      }
+      if (!plate) {
+        if (feedback) {
+          feedback.className = 'tp-feedback error';
+          feedback.textContent = 'Escribe la placa';
+        }
+        input.focus();
+        return;
+      }
+      if (button) button.disabled = true;
+      try {
+        const data = await api('/api/v1/technician/sales', {
+          method: 'POST',
+          body: JSON.stringify({ plate })
+        });
+        input.value = '';
+        await openSale(data.sale.id);
+      } catch (err) {
+        if (feedback) {
+          feedback.className = 'tp-feedback error';
+          feedback.textContent = err.message || 'No se pudo crear la orden';
+        }
+      } finally {
+        if (button) button.disabled = false;
+      }
+    });
+  }
+
   function showTab(name) {
     document.getElementById('jobsPanel')?.classList.toggle('hidden', name !== 'jobs');
+    setNewOrderVisible(name === 'jobs');
     document.getElementById('laborPanel')?.classList.toggle('hidden', name !== 'labor');
     document.getElementById('tabJobs')?.classList.toggle('tp-btn-primary', name === 'jobs');
     document.getElementById('tabJobs')?.classList.toggle('tp-btn-secondary', name !== 'jobs');
@@ -139,6 +193,7 @@
   async function loadJobs(silent) {
     const panel = document.getElementById('jobsPanel');
     state.jobsView = true;
+    setNewOrderVisible(true);
     watchJobs();
     const data = await api('/api/v1/technician/sales/open');
     if (!state.jobsView) return;
@@ -178,6 +233,7 @@
 
   async function openSale(saleId) {
     state.jobsView = false;
+    setNewOrderVisible(false);
     const panel = document.getElementById('jobsPanel');
     panel.innerHTML = '<p>Cargando planilla...</p>';
     const data = await api(`/api/v1/technician/diagnosis?saleId=${encodeURIComponent(saleId)}`);
