@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Sale from '../models/Sale.js';
+import Counter from '../models/Counter.js';
 import Company from '../models/Company.js';
 import Notification from '../models/Notification.js';
 import PayrollSettlement from '../models/PayrollSettlement.js';
@@ -17,6 +18,19 @@ import { logger } from '../lib/logger.js';
 function companyMatch(ctx) {
   const ids = [...new Set([ctx.dataCompanyId, ctx.sessionCompany?._id].filter(Boolean).map((id) => String(id)))];
   return { $in: ids };
+}
+
+function normalizePlate(value) {
+  return String(value || '').trim().toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9-]/g, '');
+}
+
+async function nextSaleNumber(companyId) {
+  const counter = await Counter.findOneAndUpdate(
+    { companyId },
+    { $inc: { saleSeq: 1 } },
+    { new: true, upsert: true, setDefaultsOnInsert: true }
+  );
+  return counter.saleSeq;
 }
 
 async function alignDraftChecklist(diagnosis) {
@@ -140,6 +154,56 @@ export const technicianMe = async (req, res) => {
   res.json({
     technician: { name: ctx.technicianName, username: ctx.username },
     company: { id: ctx.sessionCompany._id, name: ctx.sessionCompany.name || '' }
+  });
+};
+
+export const createSaleByPlate = async (req, res) => {
+  const ctx = await contextOf(req, res);
+  if (!ctx) return;
+  const plate = normalizePlate(req.body?.plate);
+  if (!plate) return res.status(400).json({ error: 'Escribe la placa' });
+
+  const existing = await Sale.findOne({
+    companyId: companyMatch(ctx),
+    status: 'draft',
+    'vehicle.plate': plate
+  }).select('_id number vehicle.plate').lean();
+  if (existing) {
+    return res.status(409).json({
+      error: `La placa ${plate} ya tiene una orden abierta.`,
+      saleId: existing._id
+    });
+  }
+
+  const companyId = ctx.sessionCompany._id;
+  const saleNumber = await nextSaleNumber(companyId);
+  const sale = await Sale.create({
+    companyId,
+    status: 'draft',
+    items: [],
+    number: saleNumber,
+    name: `Venta · ${plate}`,
+    technician: ctx.technicianName,
+    initialTechnician: ctx.technicianName,
+    technicianAssignedAt: new Date(),
+    vehicle: { plate }
+  });
+
+  try { await publish(companyId, 'sale:started', { id: sale._id }); } catch {}
+  logger.info('[technician] Orden creada con placa', {
+    saleId: String(sale._id),
+    companyId: String(companyId),
+    plate,
+    technician: ctx.technicianName
+  });
+
+  res.status(201).json({
+    sale: {
+      id: sale._id,
+      number: sale.number || null,
+      plate,
+      technician: ctx.technicianName
+    }
   });
 };
 

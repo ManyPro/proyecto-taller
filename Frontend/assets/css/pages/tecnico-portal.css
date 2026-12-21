@@ -918,6 +918,26 @@ body.theme-light .tp-btn-secondary {
   gap: 14px;
 }
 
+.tp-new-order {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: end;
+  margin: 0 0 16px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.tp-new-order .tp-feedback {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.tp-new-order .tp-input {
+  text-transform: uppercase;
+}
+
 .tp-label {
   display: block;
   margin-bottom: 6px;

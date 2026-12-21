@@ -3,6 +3,7 @@ import { authTechnician } from '../middlewares/auth.js';
 import {
   technicianMe,
   listOpenSales,
+  createSaleByPlate,
   getChecklist,
   getDiagnosis,
   saveDiagnosis,
@@ -17,6 +18,7 @@ router.use(authTechnician);
 
 router.get('/me', technicianMe);
 router.get('/sales/open', listOpenSales);
+router.post('/sales', createSaleByPlate);
 router.get('/checklist', getChecklist);
 router.get('/diagnosis', getDiagnosis);
 router.put('/diagnosis', saveDiagnosis);
