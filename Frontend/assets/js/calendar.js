@@ -54,14 +54,30 @@ function eventTimeLabel(event) {
   return start.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 }
 
+const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+function setCalendarChrome(view) {
+  const grid = document.getElementById('calendar-grid');
+  const days = document.getElementById('calendar-days');
+  if (grid) grid.classList.toggle('hidden', view === 'day');
+  if (!days) return;
+  days.className = view === 'day'
+    ? 'notes-cal-day-list flex flex-col gap-2'
+    : 'grid grid-cols-7 gap-0.5 sm:gap-1 content-start';
+}
+
 function renderCalendar() {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
+  setCalendarChrome(calendarView);
   
   // Actualizar mes/año - formato más corto en móvil
   const monthYearEl = document.getElementById('calendar-month-year');
   if (monthYearEl) {
-    if (calendarView === 'week') {
+    if (calendarView === 'day') {
+      const sameDay = currentDate.toDateString() === new Date().toDateString();
+      monthYearEl.textContent = `${sameDay ? 'Hoy, ' : ''}${dayNames[currentDate.getDay()]} ${currentDate.getDate()} de ${monthNames[month]} ${year}`;
+    } else if (calendarView === 'week') {
       const start = startOfWeek(currentDate);
       const end = new Date(start);
       end.setDate(start.getDate() + 6);
@@ -78,6 +94,11 @@ function renderCalendar() {
         monthYearEl.textContent = `${monthNames[month]} ${year}`;
       }
     }
+  }
+
+  if (calendarView === 'day') {
+    renderDay();
+    return;
   }
 
   if (calendarView === 'week') {
@@ -123,6 +144,40 @@ function renderCalendar() {
     const dayEl = createDayElement(day, true, null);
     daysContainer.appendChild(dayEl);
   }
+}
+
+function renderDay() {
+  const daysContainer = document.getElementById('calendar-days');
+  if (!daysContainer) return;
+  daysContainer.innerHTML = '';
+  const day = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
+  const dayEvents = getEventsForDate(day).slice().sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
+  if (!dayEvents.length) {
+    const empty = document.createElement('div');
+    empty.className = 'rounded-xl border border-slate-600/30 theme-light:border-slate-300 px-4 py-8 text-center text-sm text-slate-300 theme-light:text-slate-700';
+    empty.textContent = day.toDateString() === new Date().toDateString()
+      ? 'No hay citas para hoy.'
+      : 'No hay citas para este día.';
+    daysContainer.appendChild(empty);
+    return;
+  }
+  dayEvents.forEach(event => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'notes-cal-today-card w-full text-left rounded-xl px-4 py-3 text-white shadow-md';
+    card.style.backgroundColor = event.color || '#2563eb';
+    const plate = event.plate ? htmlEscape(event.plate) : '';
+    const customer = event.customer?.name ? htmlEscape(event.customer.name) : '';
+    const extra = [plate, customer].filter(Boolean).join(' · ');
+    card.innerHTML = `
+      <div class="text-xs font-semibold opacity-90">${htmlEscape(eventTimeLabel(event))}</div>
+      <div class="text-sm sm:text-base font-bold leading-snug whitespace-normal">${htmlEscape(event.title || 'Cita')}</div>
+      ${extra ? `<div class="text-xs mt-1 opacity-90">${extra}</div>` : ''}
+      ${event.description ? `<div class="text-xs mt-1 opacity-90 whitespace-normal">${htmlEscape(event.description)}</div>` : ''}
+    `;
+    card.onclick = () => openEventModal(event);
+    daysContainer.appendChild(card);
+  });
 }
 
 function renderWeek() {
@@ -1400,7 +1455,10 @@ async function loadEvents() {
   try {
     let rangeStart;
     let rangeEnd;
-    if (calendarView === 'week') {
+    if (calendarView === 'day') {
+      rangeStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate() - 1);
+      rangeEnd = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate() + 1, 23, 59, 59, 999);
+    } else if (calendarView === 'week') {
       rangeStart = startOfWeek(currentDate);
       rangeEnd = new Date(rangeStart);
       rangeEnd.setDate(rangeStart.getDate() + 6);
@@ -1785,7 +1843,8 @@ export function initCalendar() {
   
   if (prevBtn) {
     prevBtn.onclick = () => {
-      if (calendarView === 'week') currentDate.setDate(currentDate.getDate() - 7);
+      if (calendarView === 'day') currentDate.setDate(currentDate.getDate() - 1);
+      else if (calendarView === 'week') currentDate.setDate(currentDate.getDate() - 7);
       else currentDate.setMonth(currentDate.getMonth() - 1);
       loadEvents().then(() => renderCalendar());
     };
@@ -1793,7 +1852,8 @@ export function initCalendar() {
   
   if (nextBtn) {
     nextBtn.onclick = () => {
-      if (calendarView === 'week') currentDate.setDate(currentDate.getDate() + 7);
+      if (calendarView === 'day') currentDate.setDate(currentDate.getDate() + 1);
+      else if (calendarView === 'week') currentDate.setDate(currentDate.getDate() + 7);
       else currentDate.setMonth(currentDate.getMonth() + 1);
       loadEvents().then(() => renderCalendar());
     };
@@ -1804,6 +1864,7 @@ export function initCalendar() {
   function paintViewButtons() {
     const active = 'bg-blue-600 text-white';
     const idle = 'bg-slate-700/50 text-slate-200 theme-light:bg-sky-100 theme-light:text-slate-800';
+    if (todayBtn) todayBtn.className = `px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg ${calendarView === 'day' ? active : idle}`;
     if (monthViewBtn) monthViewBtn.className = `px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg ${calendarView === 'month' ? active : idle}`;
     if (weekViewBtn) weekViewBtn.className = `px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg ${calendarView === 'week' ? active : idle}`;
   }
@@ -1811,21 +1872,23 @@ export function initCalendar() {
     monthViewBtn.onclick = () => {
       calendarView = 'month';
       paintViewButtons();
-      renderCalendar();
+      loadEvents().then(() => renderCalendar());
     };
   }
   if (weekViewBtn) {
     weekViewBtn.onclick = () => {
       calendarView = 'week';
       paintViewButtons();
-      renderCalendar();
+      loadEvents().then(() => renderCalendar());
     };
   }
   paintViewButtons();
   
   if (todayBtn) {
     todayBtn.onclick = () => {
+      calendarView = 'day';
       currentDate = new Date();
+      paintViewButtons();
       loadEvents().then(() => renderCalendar());
     };
   }
