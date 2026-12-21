@@ -2,7 +2,7 @@
    Orquestador de la UI: login, tabs y boot de módulos (notas, inventario, cotizaciones, precios, ventas)
 */
 
-import { initNotes } from "./notes.js?v=20261221k";
+import { initNotes } from "./notes.js?v=20261221l";
 import { initInventory } from "./inventory.js";
 import { initQuotes } from "./quotes.js";
 import { API } from "./api.esm.js";

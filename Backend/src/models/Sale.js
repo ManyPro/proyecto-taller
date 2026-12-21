@@ -79,7 +79,13 @@ const SaleSchema = new mongoose.Schema({
   }], default: [] },
   // Datos de pago y mano de obra (se establecen al cerrar la venta)
   paymentMethod: { type: String, default: '' },
-  paymentMethods: { type: [{ method: String, amount: Number, accountId: { type: mongoose.Schema.Types.ObjectId } }], default: [] },
+  paymentMethods: { type: [{
+    method: String,
+    amount: Number,
+    accountId: { type: mongoose.Schema.Types.ObjectId },
+    creditHouse: { type: String, enum: ['CASA_RENAULT', 'CASA_DUSTER', ''], default: '' },
+    creditTermDays: { type: Number, default: null }
+  }], default: [] },
   paymentReceiptUrl: { type: String, default: '' },
   // Método único para catálogo (pay-on-delivery) si viene del checkout público
   payMethod: { type: String, enum: ['pay-on-delivery',''], default: '' },

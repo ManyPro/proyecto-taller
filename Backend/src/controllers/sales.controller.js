@@ -22,7 +22,7 @@ import { logger } from '../lib/logger.js';
 import { getAllSharedCompanyIds as getAllSharedCompanyIdsHelper } from '../lib/sharedDatabase.js';
 import { orderStockEntriesForSaleItem, getSaleItemQrHints } from '../lib/stockEntrySelection.js';
 import { parseInventoryQrPayload } from '../lib/inventoryQr.js';
-import { normalizeSalePaymentMethods, salePaymentMethodsChanged } from '../lib/salePaymentMethods.js';
+import { prepareSalePaymentMethods, assertCreditHouses, creditReceivableFields, salePaymentMethodsChanged, isCreditMethod } from '../lib/salePaymentMethods.js';
 
 // Helpers
 const asNum = (n) => Number.isFinite(Number(n)) ? Number(n) : 0;
@@ -2594,17 +2594,15 @@ export const closeSale = async (req, res) => {
       // Solo validar métodos de pago si el total NO es 0
       if (rawMethods.length && !hasZeroTotal) {
         // CRÍTICO: Normalizar y filtrar válidos - asegurar que los montos sean números enteros
-        const cleaned = rawMethods.map(m => {
-          // Limpiar el amount: convertir a string, remover caracteres no numéricos, parsear y redondear
-          const rawAmount = String(m?.amount || '0');
-          const cleanAmount = rawAmount.replace(/[^0-9]/g, ''); // Remover cualquier carácter no numérico
-          const amount = Math.round(Number(cleanAmount) || 0);
-          return {
-            method: String(m?.method || '').trim().toUpperCase(),
-            amount: amount, // Redondear a entero
-            accountId: m?.accountId ? new mongoose.Types.ObjectId(m.accountId) : null
-          };
-        }).filter(m => m.method && m.amount > 0);
+        const prepared = prepareSalePaymentMethods(rawMethods);
+        assertCreditHouses(prepared);
+        const cleaned = prepared.map(m => ({
+          method: String(m.method || '').trim().toUpperCase(),
+          amount: Math.round(Number(m.amount) || 0),
+          accountId: m.accountId ? new mongoose.Types.ObjectId(m.accountId) : null,
+          creditHouse: m.creditHouse || '',
+          creditTermDays: m.creditTermDays
+        }));
         
         if (cleaned.length) {
           // Si el frontend envía un total, usarlo para validación (puede ser más preciso si hay items recién agregados)
@@ -2653,7 +2651,13 @@ export const closeSale = async (req, res) => {
             sale.subtotal = Math.round(Number(sale.subtotal || 0));
           }
           // Redondear montos a enteros para consistencia (COP sin decimales)
-          sale.paymentMethods = cleaned.map(m => ({ method: m.method, amount: Math.round(m.amount), accountId: m.accountId }));
+          sale.paymentMethods = cleaned.map(m => ({
+            method: m.method,
+            amount: Math.round(m.amount),
+            accountId: m.accountId,
+            creditHouse: m.creditHouse || '',
+            creditTermDays: m.creditTermDays
+          }));
 
           // Mantener legacy paymentMethod con el primero (para compatibilidad con reportes antiguos)
           if (sale.paymentMethods.length) sale.paymentMethod = sale.paymentMethods[0].method;
@@ -2797,10 +2801,9 @@ export const closeSale = async (req, res) => {
           const CompanyAccount = (await import('../models/CompanyAccount.js')).default;
           
           // Calcular monto de crédito
-          const creditAmount = sale.paymentMethods?.find(m => 
-            String(m.method || '').toUpperCase() === 'CREDITO' || 
-            String(m.method || '').toUpperCase() === 'CRÉDITO'
-          )?.amount || sale.total;
+          const creditMethod = sale.paymentMethods?.find(m => isCreditMethod(m.method));
+          const creditAmount = creditMethod?.amount || sale.total;
+          const creditFields = creditReceivableFields(creditMethod, creditAmount);
           
           // Usar companyAccountId de la venta (ya asignado arriba si hay link)
           const companyAccountId = sale.companyAccountId || null;
@@ -2812,11 +2815,9 @@ export const closeSale = async (req, res) => {
             customer: sale.customer || {},
             vehicle: sale.vehicle || {},
             companyAccountId,
-            totalAmount: Number(creditAmount),
             paidAmount: 0,
-            balance: Number(creditAmount),
-            status: 'pending',
-            source: 'sale'
+            source: 'sale',
+            ...creditFields
           });
         } catch(e) { 
           logger.warn('createReceivable failed', { error: e?.message || e, stack: e?.stack }); 
@@ -2973,10 +2974,12 @@ export const updateCloseSale = async (req, res) => {
       if (req.body?.paymentMethods !== undefined) {
         const rawMethods = Array.isArray(req.body.paymentMethods) ? req.body.paymentMethods : [];
         // CRÍTICO: Normalizar y filtrar válidos - asegurar que los montos sean números enteros
-        const cleaned = normalizeSalePaymentMethods(rawMethods).map((m) => ({
+        const cleaned = prepareSalePaymentMethods(rawMethods).map((m) => ({
           method: m.method,
           amount: m.amount,
-          accountId: m.accountId ? new mongoose.Types.ObjectId(m.accountId) : null
+          accountId: m.accountId ? new mongoose.Types.ObjectId(m.accountId) : null,
+          creditHouse: m.creditHouse || '',
+          creditTermDays: m.creditTermDays
         }));
         
         // CRÍTICO: Validar que la suma coincida con el total - asegurar que todos los amounts sean números enteros
@@ -3222,10 +3225,9 @@ export const updateCloseSale = async (req, res) => {
 
         if (hasCredit) {
           // Si hay crédito, verificar/crear cuenta por cobrar
-          const creditAmount = sale.paymentMethods?.find(m => 
-            String(m.method || '').toUpperCase() === 'CREDITO' || 
-            String(m.method || '').toUpperCase() === 'CRÉDITO'
-          )?.amount || sale.total;
+          const creditMethod = sale.paymentMethods?.find(m => isCreditMethod(m.method));
+          const creditAmount = creditMethod?.amount || sale.total;
+          const creditFields = creditReceivableFields(creditMethod, creditAmount);
 
           // Buscar cuenta por cobrar existente
           let receivable = await AccountReceivable.findOne({ 
@@ -3234,14 +3236,7 @@ export const updateCloseSale = async (req, res) => {
           }).session(session);
 
           if (receivable) {
-            // Actualizar monto si cambió
-            receivable.totalAmount = Number(creditAmount);
-            receivable.balance = receivable.totalAmount - receivable.paidAmount;
-            if (receivable.balance <= 0) {
-              receivable.status = 'paid';
-            } else {
-              receivable.status = receivable.paidAmount > 0 ? 'partial' : 'pending';
-            }
+            Object.assign(receivable, creditFields);
             await receivable.save({ session });
           } else {
             // Crear nueva cuenta por cobrar
@@ -3255,11 +3250,9 @@ export const updateCloseSale = async (req, res) => {
               customer: sale.customer || {},
               vehicle: sale.vehicle || {},
               companyAccountId,
-              totalAmount: Number(creditAmount),
               paidAmount: 0,
-              balance: Number(creditAmount),
-              status: 'pending',
-              source: 'sale'
+              source: 'sale',
+              ...creditFields
             }], { session });
             receivable = receivable[0];
           }

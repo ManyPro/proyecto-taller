@@ -8,6 +8,9 @@ import { computeBalance, ensureDefaultCashAccount } from './cashflow.controller.
 import mongoose from 'mongoose';
 import { createDateRange } from '../lib/dateTime.js';
 import { publish } from '../lib/live.js';
+import { htmlToPdfBuffer } from '../lib/htmlToPdf.js';
+import { zipStore } from '../lib/zipStore.js';
+import { isCreditMethod } from '../lib/salePaymentMethods.js';
 
 // ===== Empresas de Cartera =====
 
@@ -467,7 +470,7 @@ export const getReceivablesStats = async (req, res) => {
 
   const [total, pending, partial, paid, cancelled] = await Promise.all([
     AccountReceivable.countDocuments(query),
-    AccountReceivable.countDocuments({ ...query, status: 'pending' }),
+    AccountReceivable.countDocuments({ ...query, status: 'pending', includeInPending: { $ne: false } }),
     AccountReceivable.countDocuments({ ...query, status: 'partial' }),
     AccountReceivable.countDocuments({ ...query, status: 'paid' }),
     AccountReceivable.countDocuments({ ...query, status: 'cancelled' })
@@ -475,7 +478,8 @@ export const getReceivablesStats = async (req, res) => {
 
   const receivables = await AccountReceivable.find({
     ...query,
-    status: { $in: ['pending', 'partial'] }
+    status: { $in: ['pending', 'partial'] },
+    includeInPending: { $ne: false }
   }).lean();
 
   const totalAmount = receivables.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
@@ -663,5 +667,98 @@ export const deleteClientCompanyLink = async (req, res) => {
   await link.save();
 
   res.json({ ok: true });
+};
+
+function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function moneyCop(amount) {
+  return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(amount) || 0);
+}
+
+function remissionHtml(sale, companyName) {
+  const credit = (sale.paymentMethods || []).find(m => isCreditMethod(m.method));
+  const house = credit?.creditHouse === 'CASA_DUSTER' ? 'Casa Duster' : credit?.creditHouse === 'CASA_RENAULT' ? 'Casa Renault' : 'Crédito';
+  const plazo = credit?.creditHouse === 'CASA_RENAULT' && credit?.creditTermDays ? `${credit.creditTermDays} días` : '';
+  const items = (sale.items || []).map(item => `
+    <tr>
+      <td>${esc(item.qty || 0)}</td>
+      <td>${esc(item.name || item.sku || '')}</td>
+      <td class="num">${moneyCop(item.total || 0)}</td>
+    </tr>
+  `).join('');
+  const when = sale.closedAt ? new Date(sale.closedAt).toLocaleDateString('es-CO') : '';
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    body { font-family: Arial, sans-serif; color: #111; font-size: 12px; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border-bottom: 1px solid #ddd; padding: 6px 4px; text-align: left; }
+    .num { text-align: right; }
+    .meta { color: #444; margin: 2px 0; }
+  </style></head><body>
+    <h1>Remisión #${esc(String(sale.number || '').padStart(5, '0'))}</h1>
+    <p class="meta">${esc(companyName)} · ${esc(house)}${plazo ? ` · Plazo ${esc(plazo)}` : ''}</p>
+    <p class="meta">Fecha: ${esc(when)}</p>
+    <p class="meta">Cliente: ${esc(sale.customer?.name || '')} ${esc(sale.customer?.idNumber || '')}</p>
+    <p class="meta">Placa: ${esc(sale.vehicle?.plate || '')}</p>
+    <table>
+      <thead><tr><th>Cant.</th><th>Detalle</th><th class="num">Valor</th></tr></thead>
+      <tbody>${items || '<tr><td colspan="3">Sin ítems</td></tr>'}</tbody>
+    </table>
+    <p class="num"><strong>Total ${moneyCop(sale.total || 0)}</strong></p>
+  </body></html>`;
+}
+
+export const bundleCompanyRemissions = async (req, res) => {
+  const companyId = req.companyId || req.company?.id;
+  if (!companyId) return res.status(400).json({ error: 'Falta companyId' });
+  const { id } = req.params;
+  const from = String(req.query.from || '');
+  const to = String(req.query.to || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    return res.status(400).json({ error: 'Indica el rango de fechas' });
+  }
+  const company = await CompanyAccount.findOne({ _id: id, companyId: String(companyId) }).lean();
+  if (!company) return res.status(404).json({ error: 'Empresa no encontrada' });
+
+  const start = new Date(`${from}T00:00:00.000Z`);
+  const end = new Date(`${to}T23:59:59.999Z`);
+  const companyObjectId = mongoose.Types.ObjectId.isValid(String(companyId))
+    ? new mongoose.Types.ObjectId(String(companyId))
+    : null;
+  const sales = await Sale.find({
+    companyId: companyObjectId ? { $in: [companyObjectId, String(companyId)] } : String(companyId),
+    companyAccountId: company._id,
+    status: 'closed',
+    closedAt: { $gte: start, $lte: end },
+    $or: [
+      { paymentMethod: { $in: ['CREDITO', 'CRÉDITO'] } },
+      { 'paymentMethods.method': { $in: ['CREDITO', 'CRÉDITO'] } }
+    ]
+  }).sort({ closedAt: 1 }).lean();
+
+  if (!sales.length) {
+    return res.status(404).json({ error: 'No hay remisiones de crédito en ese rango' });
+  }
+
+  const files = [];
+  for (const sale of sales) {
+    const pdf = await htmlToPdfBuffer(remissionHtml(sale, company.name || 'Empresa'), {
+      format: 'Letter',
+      displayHeaderFooter: false,
+      margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' }
+    });
+    const number = String(sale.number || sale._id).padStart(5, '0');
+    files.push({ name: `remision-${number}.pdf`, data: Buffer.from(pdf) });
+  }
+  const zip = zipStore(files);
+  const safeName = String(company.name || 'empresa').replace(/[^\w\-]+/g, '_');
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="remisiones-${safeName}-${from}-${to}.zip"`);
+  res.send(zip);
 };
 

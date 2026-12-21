@@ -14,6 +14,7 @@ import {
   addPayment,
   cancelReceivable,
   getReceivablesStats,
+  bundleCompanyRemissions,
   // Links Cliente-Empresa
   createClientCompanyLink,
   listClientCompanyLinks,
@@ -27,6 +28,7 @@ router.use(authCompany);
 // Empresas de cartera
 router.get('/companies', listCompanyAccounts);
 router.get('/companies/stats', getReceivablesStats);
+router.get('/companies/:id/remissions.zip', bundleCompanyRemissions);
 router.get('/companies/:id', getCompanyAccount);
 router.post('/companies', createCompanyAccount);
 router.put('/companies/:id', updateCompanyAccount);

@@ -168,6 +168,7 @@ function renderCompanies() {
       <td class="px-2 sm:px-4 py-3" data-label="Acciones">
         <div class="flex flex-col sm:flex-row gap-1 sm:gap-2">
           <button onclick="viewCompanyHistory('${company._id}')" class="px-2 sm:px-3 py-1 bg-orange-600 hover:bg-orange-700 text-white text-xs rounded transition-colors whitespace-nowrap" title="Ver historial">📊 Historial</button>
+          <button onclick="bundleCompanyInvoices('${company._id}')" class="px-2 sm:px-3 py-1 bg-sky-700 hover:bg-sky-800 text-white text-xs rounded transition-colors whitespace-nowrap" title="Juntar facturas">Juntar facturas</button>
           <button onclick="editCompany('${company._id}')" class="px-2 sm:px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded transition-colors whitespace-nowrap">✏️ Editar</button>
           <button onclick="deleteCompany('${company._id}')" class="px-2 sm:px-3 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded transition-colors whitespace-nowrap">🗑️ Eliminar</button>
         </div>
@@ -176,6 +177,71 @@ function renderCompanies() {
   `;
   }).join('');
 }
+
+window.bundleCompanyInvoices = function(companyId) {
+  const company = companies.find(c => c._id === companyId);
+  const modal = document.getElementById('modal');
+  const modalBody = document.getElementById('modalBody');
+  if (!modal || !modalBody) return;
+  modalBody.innerHTML = `
+    <h2 class="text-2xl font-bold cr-text mb-2">Juntar facturas</h2>
+    <p class="text-sm cr-muted mb-4">${escapeHtml(company?.name || 'Empresa')}. Se descargan las remisiones de crédito de Casa Renault y Casa Duster en ese rango.</p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+      <label class="text-sm cr-text">Desde
+        <input id="bundle-from" type="date" class="mt-1 w-full px-3 py-2 rounded-lg cr-field-input" />
+      </label>
+      <label class="text-sm cr-text">Hasta
+        <input id="bundle-to" type="date" class="mt-1 w-full px-3 py-2 rounded-lg cr-field-input" />
+      </label>
+    </div>
+    <p id="bundle-msg" class="text-sm cr-muted mb-3"></p>
+    <div class="flex gap-2">
+      <button type="button" id="bundle-go" class="px-4 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-lg">Descargar zip</button>
+      <button type="button" id="bundle-cancel" class="px-4 py-2 bg-slate-600 text-white rounded-lg">Cerrar</button>
+    </div>
+  `;
+  modal.classList.remove('hidden');
+  document.getElementById('bundle-cancel').onclick = () => modal.classList.add('hidden');
+  document.getElementById('bundle-go').onclick = async () => {
+    const from = document.getElementById('bundle-from').value;
+    const to = document.getElementById('bundle-to').value;
+    const msg = document.getElementById('bundle-msg');
+    if (!from || !to) {
+      msg.textContent = 'Indica el rango de fechas.';
+      return;
+    }
+    msg.textContent = 'Armando el zip...';
+    try {
+      const api = getAPI();
+      const token = api.token?.get?.() || '';
+      const base = api.base || '';
+      const res = await fetch(`${base}/api/v1/receivables/companies/${companyId}/remissions.zip?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        cache: 'no-store'
+      });
+      if (!res.ok) {
+        let errorText = 'No se pudo armar el zip';
+        try {
+          const body = await res.json();
+          errorText = body.error || body.message || errorText;
+        } catch {}
+        throw new Error(errorText);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `remisiones-${from}-${to}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      modal.classList.add('hidden');
+    } catch (err) {
+      msg.textContent = err.message || 'No se pudo armar el zip';
+    }
+  };
+};
 
 function updateCompanyFilter() {
   const select = document.getElementById('filter-company');
@@ -685,11 +751,20 @@ function renderReceivables() {
   tbody.innerHTML = receivables.map(r => {
     const st = r.status || '';
     const badgeClass = statusClass[st] || 'cr-status';
-    const balanceCls = (Number(r.balance) || 0) > 0 ? 'cr-balance-due' : 'cr-balance-clear';
+    const countsPending = r.includeInPending !== false && r.creditHouse !== 'CASA_DUSTER';
+    const balanceCls = countsPending && (Number(r.balance) || 0) > 0 ? 'cr-balance-due' : 'cr-balance-clear';
+    const houseLabel = r.creditHouse === 'CASA_RENAULT' ? 'Casa Renault' : r.creditHouse === 'CASA_DUSTER' ? 'Casa Duster' : '';
+    const dueLabel = countsPending && r.dueDate ? `Vence ${formatDate(r.dueDate)}` : '';
+    const plazoLabel = countsPending && r.creditTermDays ? `Plazo ${r.creditTermDays} días` : '';
     return `
       <tr>
         <td class="px-2 sm:px-4 py-2 cr-td-meta" data-label="Fecha">${formatDate(r.createdAt)}</td>
-        <td class="px-2 sm:px-4 py-2 cr-td-meta font-mono" data-label="Remisión">#${r.saleNumber || 'N/A'}</td>
+        <td class="px-2 sm:px-4 py-2 cr-td-meta font-mono" data-label="Remisión">
+          <div>#${r.saleNumber || 'N/A'}</div>
+          ${houseLabel ? `<div class="text-[11px] cr-muted">${escapeHtml(houseLabel)}</div>` : ''}
+          ${plazoLabel ? `<div class="text-[11px] cr-muted">${escapeHtml(plazoLabel)}</div>` : ''}
+          ${dueLabel ? `<div class="text-[11px] cr-muted">${escapeHtml(dueLabel)}</div>` : ''}
+        </td>
         <td class="px-2 sm:px-4 py-2" data-label="Cliente">
           <div class="cr-customer-name text-sm sm:text-base">${escapeHtml(r.customer?.name || 'Sin nombre')}</div>
           ${r.customer?.idNumber ? `<div class="cr-customer-id">${escapeHtml(r.customer.idNumber)}</div>` : ''}
@@ -703,18 +778,18 @@ function renderReceivables() {
         <td class="px-2 sm:px-4 py-2 text-right" data-label="Total"><span class="text-sm sm:text-base">$${formatMoney(r.totalAmount || 0)}</span></td>
         <td class="px-2 sm:px-4 py-2 text-right" data-label="Pagado"><span class="text-sm sm:text-base">$${formatMoney(r.paidAmount || 0)}</span></td>
         <td class="px-2 sm:px-4 py-2 text-right" data-label="Saldo">
-          <span class="text-sm sm:text-base ${balanceCls}">$${formatMoney(r.balance || 0)}</span>
+          <span class="text-sm sm:text-base ${balanceCls}">${countsPending ? `$${formatMoney(r.balance || 0)}` : 'No suma'}</span>
         </td>
         <td class="px-2 sm:px-4 py-2" data-label="Estado">
           <span class="${badgeClass}">${statusLabels[st] || st}</span>
         </td>
         <td class="px-2 sm:px-4 py-2" data-label="Acciones">
           <div class="flex flex-col sm:flex-row gap-1 sm:gap-2 justify-center sm:justify-start">
-            ${r.status !== 'paid' && r.status !== 'cancelled' ? `
+            ${countsPending && r.status !== 'paid' && r.status !== 'cancelled' ? `
               <button type="button" onclick="showPaymentModal('${r._id}')" class="px-2 sm:px-3 py-1 bg-green-600 hover:bg-green-700 text-white text-xs rounded transition-colors whitespace-nowrap">Pago</button>
             ` : ''}
             <button type="button" onclick="showReceivableDetail('${r._id}')" class="px-2 sm:px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded transition-colors whitespace-nowrap">Ver</button>
-            ${r.status !== 'paid' && r.status !== 'cancelled' ? `
+            ${countsPending && r.status !== 'paid' && r.status !== 'cancelled' ? `
               <button type="button" onclick="cancelReceivable('${r._id}')" class="px-2 sm:px-3 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded transition-colors whitespace-nowrap">Cancelar</button>
             ` : ''}
           </div>
