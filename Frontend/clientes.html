@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b" />
   <link rel="stylesheet" href="./assets/ui.css?v=20260339" />
   <script src="./assets/js/theme-engine.js"></script>
-  <script src="./assets/js/modal-system.js"></script>
+  <script src="./assets/js/modal-system.js?v=20261221c"></script>
   <style>
     /* Estilos para modo claro */
     body.theme-light [class*="from-slate-900"][class*="via-slate-800"][class*="to-slate-900"],
@@ -362,6 +362,7 @@
   <!-- Modal historial del cliente -->
   <div id="historyModal" class="cl-modal hidden" role="dialog" aria-modal="true">
     <div class="cl-modal-panel bg-slate-800 rounded-xl shadow-xl border border-slate-700/50 p-6">
+      <button id="historyModalClose" type="button" class="absolute top-3 right-3 z-50 w-10 h-10 flex items-center justify-center bg-red-600 hover:bg-red-700 text-white rounded-lg text-xl font-bold shadow-lg" title="Cerrar" aria-label="Cerrar">&times;</button>
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-6">
         <h3 id="historyTitle" class="text-2xl font-bold text-white">Historial</h3>
         <div class="flex gap-3">
@@ -373,7 +374,7 @@
     </div>
   </div>
 
-  <script src="assets/js/clientes.js?v=20261209v4"></script>
+  <script src="assets/js/clientes.js?v=20261221c"></script>
 </body>
 </html>
 

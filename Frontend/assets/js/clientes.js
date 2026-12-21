@@ -124,6 +124,7 @@
     });
 
     document.getElementById('historyCloseBtn')?.addEventListener('click', closeHistory);
+    document.getElementById('historyModalClose')?.addEventListener('click', closeHistory);
     document.getElementById('historyPrintBtn')?.addEventListener('click', printHistory);
     document.getElementById('historyModal')?.addEventListener('click', (e) => {
       if (e.target.id === 'historyModal') closeHistory();
