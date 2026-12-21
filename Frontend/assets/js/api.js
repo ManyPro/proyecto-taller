@@ -68,11 +68,28 @@ async function coreRequest(method, path, data, extraHeaders = {}) {
     if (res.status === 504 || res.status === 502) {
       throw new Error('El servidor tardó demasiado en responder. Recarga el historial y verifica si el cambio quedó guardado.');
     }
+    if (res.status === 401 && tok) handleExpiredSession(path);
     // Preferir 'message' si está disponible (más descriptivo), sino usar 'error'
     const msg = (body && body.message) ? body.message : ((body && body.error) ? body.error : (typeof body === 'string' ? body : res.statusText));
     throw new Error(msg || `HTTP ${res.status}`);
   }
   return body;
+}
+
+function isAuthAttempt(path) {
+  return /\/auth\/company\/(login|register)|\/auth\/technician\/login|\/public\/customer\/[^/]+\/auth/.test(String(path || ''));
+}
+
+function handleExpiredSession(path) {
+  if (isAuthAttempt(path)) return;
+  if (typeof window === 'undefined' || window.__tallerSessionExpired) return;
+  const page = String(window.location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  if (['cliente.html', 'tecnico.html', 'tecnico-login.html', 'catalogo.html'].includes(page)) return;
+  window.__tallerSessionExpired = true;
+  try { tokenStore.clear(); } catch {}
+  try { alert('La sesión venció. Vuelve a entrar.'); } catch {}
+  if (page && page !== 'index.html') window.location.href = 'index.html';
+  else window.location.reload();
 }
 
 const http = {
@@ -214,6 +231,12 @@ const API = {
       try { if(res?.company?.features) localStorage.setItem(`taller.features:${SCOPE}:${email}`, JSON.stringify(res.company.features)); } catch {}
       return { ...res, email };
   },
+    companyRefresh: async () => {
+      const body = await http.post('/api/v1/auth/company/refresh', {});
+      const email = String(body?.company?.email || activeCompany.get() || '').toLowerCase();
+      if (body?.token && email) tokenStore.set(body.token, email);
+      return body;
+    },
     companyMe: async () => {
       const body = await http.get('/api/v1/auth/company/me');
       try {
@@ -233,6 +256,7 @@ const API = {
   register: (payload) => http.post('/api/v1/auth/company/register', payload),
   login: (payload) => API.companyLogin(payload),
   me: () => API.companyMe(),
+  refreshSession: () => API.companyRefresh(),
   registerCompany: (payload) => http.post('/api/v1/auth/company/register', payload),
   loginCompany: (payload) => API.companyLogin(payload),
 
@@ -331,6 +355,7 @@ const API = {
       cache: 'no-store',
       credentials: 'omit'
     });
+    if (res.status === 401 && tok) handleExpiredSession('/api/v1/prices/export');
     if (!res.ok) throw new Error('No se pudo exportar CSV');
     return await res.blob();
   },
@@ -642,4 +667,14 @@ if (typeof window !== 'undefined') {
 // Asegurar que window.API_BASE esté configurado para compatibilidad
 if (typeof window !== 'undefined') {
   window.API_BASE = API_BASE;
+  window.API = window.API || {};
+  window.API.handleExpiredSession = handleExpiredSession;
+  const refreshCompanySession = () => {
+    if (!tokenStore.get()) return;
+    API.companyRefresh?.().catch(() => {});
+  };
+  setInterval(refreshCompanySession, 6 * 60 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshCompanySession();
+  });
 }

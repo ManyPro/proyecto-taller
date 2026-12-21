@@ -38,8 +38,13 @@
     try {
       const me = await getAPI().companyMe();
       state.companyName = me?.company?.name || me?.name || '';
+      try { await getAPI().companyRefresh?.(); } catch {}
     } catch (error) {
       console.error('Error obteniendo empresa:', error);
+      if (!getAPI().token?.get?.()) {
+        window.location.href = 'index.html';
+        return;
+      }
     }
 
     setupTabs();

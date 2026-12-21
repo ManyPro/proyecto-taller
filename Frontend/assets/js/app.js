@@ -682,6 +682,7 @@ function initializeLogoutListener() {
     const company = me?.company || null;
     if (company?.email) {
       API.setActiveCompany(company.email);
+      try { await API.refreshSession?.(); } catch {}
       updateCompanyLabels({ email: company.email, name: company.name });
       // Persist features if provided
       try{ if(company.features) localStorage.setItem(featuresKeyFor(company.email), JSON.stringify(company.features)); }catch{}
@@ -896,6 +897,7 @@ if(typeof window !== 'undefined' && window.addEventListener) {
   async function fetchNotifications(){
     try{
       const res = await fetch((API.base||'') + '/api/v1/notifications?unread=1&limit=30', { headers: authHeader() });
+      if (res.status === 401 && API.token?.get?.()) { API.handleExpiredSession?.('/api/v1/notifications'); return; }
       const txt = await res.text(); let data; try{ data=JSON.parse(txt);}catch{ data=txt; }
       if(!res.ok) throw new Error(data?.error || res.statusText);
       const list = data?.data || [];
@@ -1177,6 +1179,7 @@ if(typeof window !== 'undefined' && window.addEventListener) {
   async function fetchPendingDiagnoses(){
     try{
       const res = await fetch((API.base||'') + '/api/v1/technician-reviews/pending', { headers: authHeader() });
+      if (res.status === 401 && API.token?.get?.()) { API.handleExpiredSession?.('/api/v1/technician-reviews/pending'); return; }
       if(!res.ok) return;
       const data = await res.json();
       paintDiagnosisBadge(Number(data.pending) || 0);
