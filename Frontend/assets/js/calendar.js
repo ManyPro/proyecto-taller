@@ -168,11 +168,13 @@ function renderDay() {
     card.style.backgroundColor = event.color || '#2563eb';
     const plate = event.plate ? htmlEscape(event.plate) : '';
     const customer = event.customer?.name ? htmlEscape(event.customer.name) : '';
-    const extra = [plate, customer].filter(Boolean).join(' · ');
     card.innerHTML = `
-      <div class="text-xs font-semibold opacity-90">${htmlEscape(eventTimeLabel(event))}</div>
-      <div class="text-sm sm:text-base font-bold leading-snug whitespace-normal">${htmlEscape(event.title || 'Cita')}</div>
-      ${extra ? `<div class="text-xs mt-1 opacity-90">${extra}</div>` : ''}
+      <div class="flex items-center justify-between gap-3">
+        <div class="notes-cal-time">${htmlEscape(eventTimeLabel(event))}</div>
+        ${plate ? `<div class="notes-cal-plate">${plate}</div>` : ''}
+      </div>
+      <div class="text-sm sm:text-base font-semibold leading-snug whitespace-normal mt-1">${htmlEscape(event.title || 'Cita')}</div>
+      ${customer ? `<div class="text-xs mt-1 opacity-90">${customer}</div>` : ''}
       ${event.description ? `<div class="text-xs mt-1 opacity-90 whitespace-normal">${htmlEscape(event.description)}</div>` : ''}
     `;
     card.onclick = () => openEventModal(event);
@@ -227,8 +229,13 @@ function createDayElement(day, isOtherMonth, date, isToday = false, dayEvents = 
         eventEl.textContent = '●';
         eventEl.className = `text-[8px] sm:text-xs px-0.5 sm:px-1 py-0 sm:py-0.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity w-2 h-2 sm:w-auto sm:h-auto`;
       } else if (weekMode) {
-        eventEl.textContent = `${eventTimeLabel(event)} ${event.title}`;
-        eventEl.className = 'text-[10px] sm:text-xs px-1 py-1 mb-1 rounded cursor-pointer hover:opacity-80 transition-opacity whitespace-normal leading-snug';
+        const plate = event.plate ? htmlEscape(event.plate) : '';
+        eventEl.className = 'px-1 py-1 mb-1 rounded cursor-pointer hover:opacity-80 transition-opacity whitespace-normal leading-snug';
+        eventEl.innerHTML = `
+          <div class="notes-cal-time">${htmlEscape(eventTimeLabel(event))}</div>
+          ${plate ? `<div class="notes-cal-plate">${plate}</div>` : ''}
+          <div class="notes-cal-title">${htmlEscape(event.title || '')}</div>
+        `;
       } else {
         eventEl.textContent = event.title;
       }
