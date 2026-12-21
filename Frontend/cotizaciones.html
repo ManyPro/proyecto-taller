@@ -139,7 +139,8 @@
     }
     body[data-page="cotizaciones"] #q-exportPdf,
     body[data-page="cotizaciones"] #m-pdf,
-    body[data-page="cotizaciones"] #q-hide-total-wa {
+    body[data-page="cotizaciones"] #q-hide-total-wa,
+    body[data-page="cotizaciones"] #q-copy-wa {
       background: linear-gradient(90deg, #7c3aed, #6d28d9) !important;
       color: #ffffff !important;
       border-color: rgba(168, 85, 247, 0.45) !important;
@@ -371,7 +372,7 @@
   <meta http-equiv="Expires" content="0" />
   <script src="./assets/js/cache-buster.js"></script>
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
-  <script src="./assets/js/config.js?v=20261221g"></script>
+  <script src="./assets/js/config.js?v=20261221h"></script>
   <script>
     window.QUOTES_KEYS = { lastNumber: 'quotes:lastNumber', draft: 'quotes:current' };
   </script>
@@ -558,6 +559,7 @@
                     <span id="q-hide-total-icon">👁️</span>
                     <span id="q-hide-total-text">Ocultar totales</span>
                   </button>
+                  <button id="q-copy-wa" type="button" class="q-main-btn px-4 py-2 font-semibold rounded-lg transition-all duration-200">Copiar</button>
                 </div>
               </div>
               
@@ -723,7 +725,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   <script src="./assets/js/api.js?v=20261221e"></script>
-  <script type="module" src="./assets/js/quotes.js?v=20261221g" charset="utf-8"></script>
+  <script type="module" src="./assets/js/quotes.js?v=20261221h" charset="utf-8"></script>
   <script type="module" src="./assets/js/app.js?v=20261221d" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
