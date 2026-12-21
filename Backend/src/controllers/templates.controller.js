@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Template from '../models/Template.js';
 import Sale from '../models/Sale.js';
 import Quote from '../models/Quote.js';
@@ -2546,5 +2547,68 @@ export async function deleteTemplate(req, res) {
   }
   
   res.json({ success: true, deletedId: id });
+}
+
+function restoreShortTemplateVars(html) {
+  if (!html) return html;
+  const replacements = [
+    [/{{C\.nombre}}/g, '{{sale.customer.name}}'],
+    [/{{C\.email}}/g, '{{sale.customer.email}}'],
+    [/{{C\.tel}}/g, '{{sale.customer.phone}}'],
+    [/{{C\.dir}}/g, '{{sale.customer.address}}'],
+    [/{{#if S\.nº}}{{S\.nº}}{{else}}\[Sin nº\]{{\/if}}/g, '{{#if sale.formattedNumber}}{{sale.formattedNumber}}{{else}}{{#if sale.number}}{{pad sale.number}}{{else}}[Sin número]{{/if}}{{/if}}'],
+    [/{{pad S\.nº}}/g, '{{pad sale.number}}'],
+    [/{{S\.nº}}/g, '{{sale.formattedNumber}}'],
+    [/{{S\.total}}/g, '{{sale.total}}'],
+    [/{{\$ S\.total}}/g, '{{money sale.total}}'],
+    [/{{S\.fecha}}/g, '{{sale.date}}'],
+    [/{{date S\.fecha}}/g, '{{date sale.date}}'],
+    [/{{E\.nombre}}/g, '{{company.name}}'],
+    [/{{E\.email}}/g, '{{company.email}}'],
+    [/{{E\.logo}}/g, '{{company.logoUrl}}'],
+    [/{{#if S\.P}}/g, '{{#if sale.itemsGrouped.hasProducts}}'],
+    [/{{#if S\.S}}/g, '{{#if sale.itemsGrouped.hasServices}}'],
+    [/{{#if S\.C}}/g, '{{#if sale.itemsGrouped.hasCombos}}'],
+    [/{{#each S\.P}}/g, '{{#each sale.itemsGrouped.products}}'],
+    [/{{#each S\.S}}/g, '{{#each sale.itemsGrouped.services}}'],
+    [/{{#each S\.C}}/g, '{{#each sale.itemsGrouped.combos}}'],
+    [/{{#unless S\.P}}/g, '{{#unless sale.itemsGrouped.hasProducts}}'],
+    [/{{#unless S\.S}}/g, '{{#unless sale.itemsGrouped.hasServices}}'],
+    [/{{#unless S\.C}}/g, '{{#unless sale.itemsGrouped.hasCombos}}'],
+    [/{{V\.placa}}/g, '{{sale.vehicle.plate}}'],
+    [/{{V\.marca}}/g, '{{sale.vehicle.brand}}'],
+    [/{{V\.modelo}}/g, '{{sale.vehicle.model}}'],
+    [/{{V\.año}}/g, '{{sale.vehicle.year}}'],
+    [/{{#if sku}}\[{{sku}}\] {{\/if}}{{nom}}/g, '{{#if sku}}[{{sku}}] {{/if}}{{name}}'],
+    [/{{nom}}/g, '{{name}}'],
+    [/{{cant}}/g, '{{qty}}'],
+    [/{{precio}}/g, '{{unitPrice}}'],
+    [/{{\$ precio}}/g, '{{money unitPrice}}'],
+    [/{{tot}}/g, '{{total}}'],
+    [/{{\$ tot}}/g, '{{money total}}']
+  ];
+  let result = String(html);
+  for (const [from, to] of replacements) result = result.replace(from, to);
+  return result;
+}
+
+export async function renderActiveRemissionHtml({ companyId, originalCompanyId, saleCompanyId, saleId }) {
+  const ids = [...new Set([companyId, originalCompanyId].filter(Boolean).map(String))]
+    .filter((id) => mongoose.Types.ObjectId.isValid(id))
+    .map((id) => new mongoose.Types.ObjectId(id));
+  if (!ids.length || !saleId) return null;
+  const doc = await Template.findOne({ companyId: { $in: ids }, type: 'invoice', active: true }).sort({ updatedAt: -1 });
+  if (!doc?.contentHtml) return null;
+  const contentHtml = normalizeTemplateHtml(sanitize(restoreShortTemplateVars(doc.contentHtml)));
+  const ctx = await buildContext({
+    companyId: saleCompanyId || companyId,
+    originalCompanyId: originalCompanyId || companyId,
+    type: 'invoice',
+    sampleId: saleId,
+    sampleType: 'invoice'
+  });
+  const html = renderHB(contentHtml, ctx);
+  if (!html || html.includes('render error:')) return null;
+  return { html, css: doc.contentCss || '' };
 }
 

@@ -1,4 +1,4 @@
-import { initCalendar } from "./calendar.js?v=20261221m";
+import { initCalendar } from "./calendar.js?v=20261221n";
 
 export function initNotes() {
   if (!document.getElementById('calendar-days')) return;
