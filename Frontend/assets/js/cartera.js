@@ -166,9 +166,9 @@ function renderCompanies() {
         <span class="${statusPill}">${statusLabel}</span>
       </td>
       <td class="px-2 sm:px-4 py-3" data-label="Acciones">
-        <div class="flex flex-col sm:flex-row gap-1 sm:gap-2">
+        <div class="flex flex-wrap gap-1 sm:gap-2">
           <button onclick="viewCompanyHistory('${company._id}')" class="px-2 sm:px-3 py-1 bg-orange-600 hover:bg-orange-700 text-white text-xs rounded transition-colors whitespace-nowrap" title="Ver historial">📊 Historial</button>
-          <button onclick="bundleCompanyInvoices('${company._id}')" class="px-2 sm:px-3 py-1 bg-sky-700 hover:bg-sky-800 text-white text-xs rounded transition-colors whitespace-nowrap" title="Juntar facturas">Juntar facturas</button>
+          <button onclick="bundleCompanyInvoices('${company._id}')" class="cr-btn-green px-2 sm:px-3 py-1 text-xs rounded whitespace-nowrap" title="Juntar facturas">Juntar facturas</button>
           <button onclick="editCompany('${company._id}')" class="px-2 sm:px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded transition-colors whitespace-nowrap">✏️ Editar</button>
           <button onclick="deleteCompany('${company._id}')" class="px-2 sm:px-3 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded transition-colors whitespace-nowrap">🗑️ Eliminar</button>
         </div>
@@ -196,8 +196,8 @@ window.bundleCompanyInvoices = function(companyId) {
     </div>
     <p id="bundle-msg" class="text-sm cr-muted mb-3"></p>
     <div class="flex gap-2">
-      <button type="button" id="bundle-go" class="px-4 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-lg">Descargar zip</button>
-      <button type="button" id="bundle-cancel" class="px-4 py-2 bg-slate-600 text-white rounded-lg">Cerrar</button>
+      <button type="button" id="bundle-go" class="cr-btn-green px-4 py-2 rounded-lg">Descargar zip</button>
+      <button type="button" id="bundle-cancel" class="cr-btn-gray-modal px-4 py-2 rounded-lg">Cerrar</button>
     </div>
   `;
   modal.classList.remove('hidden');
