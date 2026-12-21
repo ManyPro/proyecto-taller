@@ -22,6 +22,7 @@ import { logger } from '../lib/logger.js';
 import { getAllSharedCompanyIds as getAllSharedCompanyIdsHelper } from '../lib/sharedDatabase.js';
 import { orderStockEntriesForSaleItem, getSaleItemQrHints } from '../lib/stockEntrySelection.js';
 import { parseInventoryQrPayload } from '../lib/inventoryQr.js';
+import { normalizeSalePaymentMethods, salePaymentMethodsChanged } from '../lib/salePaymentMethods.js';
 
 // Helpers
 const asNum = (n) => Number.isFinite(Number(n)) ? Number(n) : 0;
@@ -2961,33 +2962,22 @@ export const updateCloseSale = async (req, res) => {
       const CashFlowEntry = (await import('../models/CashFlowEntry.js')).default;
       const AccountReceivable = (await import('../models/AccountReceivable.js')).default;
       const cashflowModule = await import('./cashflow.controller.js');
-      const registerSaleIncome = cashflowModule.registerSaleIncome;
-      const computeBalance = cashflowModule.computeBalance;
       const ensureDefaultCashAccount = cashflowModule.ensureDefaultCashAccount;
       const recomputeAccountBalances = cashflowModule.recomputeAccountBalances;
       const Account = (await import('../models/Account.js')).default;
 
       // Guardar valores antiguos para comparar
       const oldPaymentMethods = sale.paymentMethods || [];
-      const oldLaborCommissions = sale.laborCommissions || [];
 
       // Actualizar paymentMethods si vienen en el body
       if (req.body?.paymentMethods !== undefined) {
         const rawMethods = Array.isArray(req.body.paymentMethods) ? req.body.paymentMethods : [];
         // CRÍTICO: Normalizar y filtrar válidos - asegurar que los montos sean números enteros
-        const cleaned = rawMethods
-          .map(m => {
-            // Limpiar el amount: convertir a string, remover caracteres no numéricos, parsear y redondear
-            const rawAmount = String(m?.amount || '0');
-            const cleanAmount = rawAmount.replace(/[^0-9]/g, ''); // Remover cualquier carácter no numérico
-            const amount = Math.round(Number(cleanAmount) || 0);
-            return {
-              method: String(m.method || '').trim(),
-              amount: amount,
-              accountId: m.accountId ? new mongoose.Types.ObjectId(m.accountId) : null
-            };
-          })
-          .filter(m => m.method && m.amount > 0);
+        const cleaned = normalizeSalePaymentMethods(rawMethods).map((m) => ({
+          method: m.method,
+          amount: m.amount,
+          accountId: m.accountId ? new mongoose.Types.ObjectId(m.accountId) : null
+        }));
         
         // CRÍTICO: Validar que la suma coincida con el total - asegurar que todos los amounts sean números enteros
         const sum = cleaned.reduce((a, m) => {
@@ -3087,7 +3077,8 @@ export const updateCloseSale = async (req, res) => {
       const effectiveIncomeTag = normalizedIncomeTag || existingEntries[0]?.tag || null;
       
       // Si cambiaron los métodos de pago O si no hay entradas en el flujo de caja, actualizar/crear
-      const paymentMethodsChanged = JSON.stringify(oldPaymentMethods) !== JSON.stringify(sale.paymentMethods);
+      // Comparar forma normalizada: el documento de Mongo trae _id y ObjectId, y eso no es un cambio real.
+      const paymentMethodsChanged = salePaymentMethodsChanged(oldPaymentMethods, sale.paymentMethods);
       const hasNoCashflowEntries = existingEntries.length === 0;
       
       if (normalizedIncomeTag && !paymentMethodsChanged && !hasNoCashflowEntries) {
@@ -3179,10 +3170,6 @@ export const updateCloseSale = async (req, res) => {
             // Crear nueva entrada
             accountsToRecalc.add(String(accId));
             
-            // Calcular balance previo
-            const prevBal = await computeBalance(accId, req.companyId);
-            const newBal = prevBal + Number(m.amount || 0);
-            
             await CashFlowEntry.create([{
               companyId: req.companyId,
               accountId: accId,
@@ -3192,7 +3179,7 @@ export const updateCloseSale = async (req, res) => {
               tag: effectiveIncomeTag,
               description: `Venta #${String(sale.number || '').padStart(5,'0')} (${m.method})`,
               amount: Number(m.amount || 0),
-              balanceAfter: newBal,
+              balanceAfter: 0,
               date: saleDate,
               meta: {
                 saleNumber: sale.number,
@@ -3213,9 +3200,18 @@ export const updateCloseSale = async (req, res) => {
           }
         }
         
-        // Recalcular balances de todas las cuentas afectadas
+        // Recalcular solo desde la fecha de esta venta. Recalcular toda la cuenta
+        // deja la peticion abierta demasiado tiempo y el proxy responde 504.
+        const balanceDates = [sale.closedAt, sale.updatedAt, ...existingEntries.map((entry) => entry.date)]
+          .map((value) => (value ? new Date(value).getTime() : NaN))
+          .filter((value) => Number.isFinite(value));
+        const balanceFromDate = balanceDates.length ? new Date(Math.min(...balanceDates)) : new Date();
         for (const accIdStr of accountsToRecalc) {
-          await recomputeAccountBalances(req.companyId, new mongoose.Types.ObjectId(accIdStr));
+          await recomputeAccountBalances(
+            req.companyId,
+            new mongoose.Types.ObjectId(accIdStr),
+            { session, fromDate: balanceFromDate }
+          );
         }
 
         // Verificar si hay crédito en los nuevos métodos
@@ -3281,9 +3277,7 @@ export const updateCloseSale = async (req, res) => {
       }
     });
 
-    // Buscar venta actualizada (usar originalCompanyId para validación)
-    const saleCompanyId = getSaleCreationCompanyId(req);
-    const updatedSale = await Sale.findOne({ _id: id, companyId: saleCompanyId });
+    const updatedSale = await Sale.findOne({ _id: id, companyId: getSaleQueryCompanyFilter(req) });
     if (!updatedSale) throw new Error('Sale not found after update');
     if (!validateSaleOwnership(updatedSale, req)) throw new Error('Sale belongs to different company');
     
@@ -3300,7 +3294,9 @@ export const updateCloseSale = async (req, res) => {
     res.json(updatedSale.toObject());
   } catch (err) {
     await session.abortTransaction().catch(()=>{});
-    res.status(400).json({ error: err?.message || 'Cannot update sale' });
+    if (!res.headersSent) {
+      res.status(400).json({ error: err?.message || 'Cannot update sale' });
+    }
   } finally {
     session.endSession();
   }

@@ -11941,6 +11941,7 @@ let historialTechnician = null; // Filtro por técnico
 let historialLoading = false; // Flag para evitar múltiples cargas simultáneas
 let historialCache = null; // Cache simple para evitar recargas innecesarias
 let historialCacheKey = null;
+let historialReloadQueued = false;
 
 function initInternalNavigation() {
   const btnVentas = document.getElementById('sales-nav-ventas');
@@ -12136,8 +12137,11 @@ async function loadHistorial(forceRefresh = false) {
   const container = document.getElementById('historial-ventas-container');
   if (!container) return;
 
-  // Evitar múltiples cargas simultáneas
-  if (historialLoading) return;
+  // Evitar múltiples cargas simultáneas. Si piden refresh mientras carga, repetir al terminar.
+  if (historialLoading) {
+    if (forceRefresh) historialReloadQueued = true;
+    return;
+  }
   historialLoading = true;
 
   try {
@@ -12192,6 +12196,10 @@ async function loadHistorial(forceRefresh = false) {
     updateHistorialPagination();
   } finally {
     historialLoading = false;
+    if (historialReloadQueued) {
+      historialReloadQueued = false;
+      loadHistorial(true);
+    }
   }
 }
 
@@ -12501,9 +12509,9 @@ function calculateTotalPaid(sale) {
 const saleCache = new Map();
 const SALE_CACHE_TTL = 2 * 60 * 1000; // 2 minutos
 
-async function getSaleWithCache(saleId) {
+async function getSaleWithCache(saleId, { force = false } = {}) {
   const cached = saleCache.get(saleId);
-  if (cached && (Date.now() - cached.timestamp) < SALE_CACHE_TTL) {
+  if (!force && cached && (Date.now() - cached.timestamp) < SALE_CACHE_TTL) {
     return cached.data;
   }
   
@@ -13370,7 +13378,7 @@ async function openEditCloseModal(saleId) {
   if (!saleId) return;
   
   try {
-    const sale = await getSaleWithCache(saleId);
+    const sale = await getSaleWithCache(saleId, { force: true });
     if (!sale) {
       alert('No se pudo cargar la venta');
       return;
@@ -13919,6 +13927,8 @@ function setupEditCloseModalListeners(sale, payments, commissions) {
   // Confirmar guardado
   document.getElementById('ecv-confirm')?.addEventListener('click', async () => {
     if (!msg) return;
+    const confirmBtn = document.getElementById('ecv-confirm');
+    if (confirmBtn?.disabled) return;
     msg.textContent = 'Procesando...';
     msg.classList.remove('error');
 
@@ -13943,7 +13953,10 @@ function setupEditCloseModalListeners(sale, payments, commissions) {
         // Limpiar y parsear el valor directamente del input
         const rawValue = String(amtInput.value || '0').replace(/[^0-9]/g, '');
         const amount = Math.round(Number(rawValue) || 0);
-        const method = String(methodSelect.value || '').trim().toUpperCase();
+        let method = String(methodSelect.value || '').trim().toUpperCase();
+        if (method === '__CUSTOM__') {
+          method = String(row.querySelector('.ecv-payment-method-custom')?.value || '').trim().toUpperCase();
+        }
         
         // Sincronizar el objeto payment
         if (idx < payments.length) {
@@ -13982,6 +13995,7 @@ function setupEditCloseModalListeners(sale, payments, commissions) {
     }
 
     try {
+      if (confirmBtn) confirmBtn.disabled = true;
       let receiptUrl = sale.paymentReceiptUrl || '';
       const file = document.getElementById('ecv-receipt')?.files?.[0];
       if (file) {
@@ -14025,11 +14039,15 @@ function setupEditCloseModalListeners(sale, payments, commissions) {
           const amtInput = row.querySelector('.ecv-payment-amount');
           const methodSelect = row.querySelector('.ecv-payment-method');
           const accountSelect = row.querySelector('.ecv-payment-account');
+          const customMethodInput = row.querySelector('.ecv-payment-method-custom');
           
           if (amtInput && methodSelect) {
             const rawValue = String(amtInput.value || '0').replace(/[^0-9]/g, '');
             const amount = Math.round(Number(rawValue) || 0);
-            const method = String(methodSelect.value || '').trim().toUpperCase();
+            let method = String(methodSelect.value || '').trim().toUpperCase();
+            if (method === '__CUSTOM__') {
+              method = String(customMethodInput?.value || '').trim().toUpperCase();
+            }
             const isCredit = method === 'CREDITO' || method === 'CRÉDITO';
             
             if (method && amount > 0) {
@@ -14053,21 +14071,26 @@ function setupEditCloseModalListeners(sale, payments, commissions) {
       };
 
       await API.sales.updateClose(saleId, payload);
+      saleCache.delete(saleId);
       msg.textContent = 'Venta actualizada correctamente';
       msg.classList.remove('error');
       
-      setTimeout(() => {
-        document.getElementById('modal')?.classList.add('hidden');
-        // Recargar historial si estamos en esa vista (invalidar cache)
-        if (!document.getElementById('sales-view-historial')?.classList.contains('hidden')) {
-          historialCache = null;
-          loadHistorial(true);
-        }
-      }, 1500);
+      document.getElementById('modal')?.classList.add('hidden');
+      if (!document.getElementById('sales-view-historial')?.classList.contains('hidden')) {
+        historialCache = null;
+        await loadHistorial(true);
+      }
 
     } catch (e) {
+      saleCache.delete(saleId);
+      historialCache = null;
       msg.textContent = e?.message || 'Error al actualizar';
       msg.classList.add('error');
+      if (!document.getElementById('sales-view-historial')?.classList.contains('hidden')) {
+        loadHistorial(true);
+      }
+    } finally {
+      if (confirmBtn) confirmBtn.disabled = false;
     }
   });
 
