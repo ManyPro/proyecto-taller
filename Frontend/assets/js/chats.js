@@ -1,7 +1,7 @@
 // Frontend/assets/js/chats.js
 import { API } from "./api.esm.js";
 import { initQuotes } from "./quotes.js";
-import { initNotes } from "./notes.js?v=20261221k";
+import { initNotes } from "./notes.js?v=20261221l";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));

@@ -3260,6 +3260,9 @@ function fillCloseModal(){
     const amt  = tr.querySelector('input[data-role=amount]');
     const del  = tr.querySelector('button[data-role=del]');
     const accountCell = tr.querySelector('td:nth-child(2)'); // Celda de cuenta (segunda columna)
+    const creditBox = tr.querySelector('[data-role=credit-box]');
+    const houseSel = tr.querySelector('select[data-role=house]');
+    const plazoInput = tr.querySelector('input[data-role=plazo]');
     
     // Función para mostrar/ocultar selector de cuenta según el método
     function toggleAccountVisibility() {
@@ -3271,16 +3274,29 @@ function fillCloseModal(){
         if (accountCell) accountCell.style.display = 'none';
         pay.accountId = null; // Limpiar accountId cuando es crédito
         if (aSel) aSel.value = ''; // Limpiar el select
+        creditBox?.classList.remove('hidden');
       } else {
         // Mostrar selector de cuenta para otros métodos
         if (accountCell) accountCell.style.display = '';
+        creditBox?.classList.add('hidden');
+        pay.creditHouse = '';
+        pay.creditTermDays = null;
       }
+      const isRenault = houseSel?.value === 'CASA_RENAULT';
+      plazoInput?.classList.toggle('hidden', !isCredit || !isRenault);
     }
     
     mSel.addEventListener('change', ()=>{ 
       pay.method = mSel.value.trim().toUpperCase(); 
       toggleAccountVisibility();
       recalc(); 
+    });
+    houseSel?.addEventListener('change', () => {
+      pay.creditHouse = houseSel.value;
+      toggleAccountVisibility();
+    });
+    plazoInput?.addEventListener('input', () => {
+      pay.creditTermDays = Math.round(Number(plazoInput.value || 0)) || null;
     });
     aSel.addEventListener('change', ()=>{ pay.accountId = aSel.value||null; });
     amt.addEventListener('input', ()=>{ 
@@ -3320,7 +3336,17 @@ function fillCloseModal(){
     const tr = document.createElement('tr');
     tr.className = 'border-b border-slate-700/30 dark:border-slate-700/30 theme-light:border-slate-300 hover:bg-slate-800/30 dark:hover:bg-slate-800/30 theme-light:hover:bg-slate-50';
     tr.innerHTML = `
-      <td class="py-2 px-2"><select data-role="method" class="w-full px-2 py-1 bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded text-white dark:text-white theme-light:text-slate-900 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">${methodOptionsHTML(pay.method)}</select></td>
+      <td class="py-2 px-2">
+        <select data-role="method" class="w-full px-2 py-1 bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded text-white dark:text-white theme-light:text-slate-900 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">${methodOptionsHTML(pay.method)}</select>
+        <div data-role="credit-box" class="hidden mt-2 space-y-1">
+          <select data-role="house" class="w-full px-2 py-1 bg-slate-700/50 theme-light:bg-sky-50 border border-slate-600/50 theme-light:border-slate-300 rounded text-white theme-light:text-slate-900 text-xs">
+            <option value="">Casa del crédito</option>
+            <option value="CASA_RENAULT" ${pay.creditHouse === 'CASA_RENAULT' ? 'selected' : ''}>Casa Renault</option>
+            <option value="CASA_DUSTER" ${pay.creditHouse === 'CASA_DUSTER' ? 'selected' : ''}>Casa Duster</option>
+          </select>
+          <input data-role="plazo" type="number" min="1" step="1" value="${pay.creditTermDays || ''}" placeholder="Plazo en días" class="hidden w-full px-2 py-1 bg-slate-700/50 theme-light:bg-sky-50 border border-slate-600/50 theme-light:border-slate-300 rounded text-white theme-light:text-slate-900 text-xs" />
+        </div>
+      </td>
       <td class="py-2 px-2"><select data-role="account" class="w-full px-2 py-1 bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded text-white dark:text-white theme-light:text-slate-900 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">${accountOptionsHTML(pay.accountId)}</select></td>
       <td class="py-2 px-2"><input data-role="amount" type="number" min="0" step="1" value="${pay.amount||''}" class="w-full px-2 py-1 bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded text-white dark:text-white theme-light:text-slate-900 text-xs text-right focus:outline-none focus:ring-1 focus:ring-blue-500" /></td>
       <td class="py-2 px-2 text-center"><button data-role="del" type="button" class="px-2 py-1 text-xs bg-red-600/20 dark:bg-red-600/20 hover:bg-red-600/40 dark:hover:bg-red-600/40 theme-light:bg-red-50 theme-light:hover:bg-red-100 text-red-400 dark:text-red-400 theme-light:text-red-600 rounded transition-colors duration-200 border border-red-600/30 dark:border-red-600/30 theme-light:border-red-300">×</button></td>`;
@@ -3779,11 +3805,25 @@ function fillCloseModal(){
         }
         
         const isCredit = method === 'CREDITO';
-        console.log('Preparando pago para enviar:', { method, amount: finalAmount, accountId, isCredit });
+        let creditHouse = '';
+        let creditTermDays = null;
+        if (isCredit && rowIndex >= 0 && rowIndex < rows.length) {
+          const row = rows[rowIndex];
+          creditHouse = String(row.querySelector('select[data-role=house]')?.value || '').trim();
+          creditTermDays = Math.round(Number(row.querySelector('input[data-role=plazo]')?.value || 0)) || null;
+          if (!creditHouse) {
+            throw new Error('El crédito debe ser Casa Renault o Casa Duster.');
+          }
+          if (creditHouse === 'CASA_RENAULT' && (!creditTermDays || creditTermDays < 1)) {
+            throw new Error('Casa Renault necesita el plazo en días.');
+          }
+        }
         return { 
           method: method, 
           amount: finalAmount, 
-          accountId: isCredit ? null : accountId
+          accountId: isCredit ? null : accountId,
+          creditHouse: isCredit ? creditHouse : '',
+          creditTermDays: creditHouse === 'CASA_RENAULT' ? creditTermDays : null
         };
       });
       

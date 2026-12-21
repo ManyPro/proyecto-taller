@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { logger } from './lib/logger.js';
 import Note from './models/Note.js';
 import CalendarEvent from './models/CalendarEvent.js';
+import Sale from './models/Sale.js';
+import AccountReceivable from './models/AccountReceivable.js';
 
 import { authCompany } from './middlewares/auth.js';
 import skusRouter from './routes/skus.routes.js';
@@ -370,6 +372,43 @@ if (!MONGODB_URI) {
   process.exit(1);
 }
 
+const AppMigration = mongoose.models.AppMigration || mongoose.model('AppMigration', new mongoose.Schema({
+  key: { type: String, required: true, unique: true }
+}, { timestamps: true }));
+
+async function keepLastCreditReceivable() {
+  const key = 'cartera-keep-last-credit-20261221';
+  const done = await AppMigration.findOne({ key });
+  if (done) return;
+  const last = await Sale.findOne({
+    status: 'closed',
+    $or: [
+      { paymentMethod: { $in: ['CREDITO', 'CRÉDITO', 'credito'] } },
+      { 'paymentMethods.method': { $in: ['CREDITO', 'CRÉDITO', 'credito'] } }
+    ]
+  }).sort({ closedAt: -1, updatedAt: -1 });
+  const removed = last
+    ? await AccountReceivable.deleteMany({ saleId: { $ne: last._id } })
+    : await AccountReceivable.deleteMany({});
+  if (last && !(await AccountReceivable.findOne({ saleId: last._id }))) {
+    const credit = (last.paymentMethods || []).find(method => /cr[eé]dito/i.test(method.method || '')) || {};
+    await AccountReceivable.create({
+      companyId: String(last.companyId),
+      saleId: last._id,
+      saleNumber: String(last.number || '').padStart(5, '0'),
+      customer: last.customer || {},
+      vehicle: last.vehicle || {},
+      companyAccountId: last.companyAccountId || null,
+      totalAmount: Number(credit.amount || last.total || 0),
+      paidAmount: 0,
+      includeInPending: true,
+      source: 'sale'
+    });
+  }
+  await AppMigration.create({ key });
+  logger.info('cartera.trimmed', { keptSale: last?._id ? String(last._id) : null, removed: removed.deletedCount });
+}
+
 async function purgeRetiredNotes() {
   const notes = await Note.deleteMany({});
   const reminders = await CalendarEvent.deleteMany({
@@ -389,6 +428,9 @@ mongoose.connect(MONGODB_URI, { dbName: process.env.MONGODB_DB || 'taller' })
     logger.info('mongo.connected', { db: process.env.MONGODB_DB || 'taller' });
     purgeRetiredNotes().catch(err => {
       logger.error('notes.purge.error', { err: err.message });
+    });
+    keepLastCreditReceivable().catch(err => {
+      logger.error('cartera.trim.error', { err: err.message });
     });
     
     // Iniciar job periódico para verificar notificaciones del calendario

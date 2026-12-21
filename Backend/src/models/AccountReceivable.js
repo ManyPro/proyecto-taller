@@ -37,13 +37,16 @@ const AccountReceivableSchema = new mongoose.Schema({
   // Estado
   status: {
     type: String,
-    enum: ['pending', 'partial', 'paid', 'cancelled'],
+    enum: ['pending', 'partial', 'paid', 'cancelled', 'recorded'],
     default: 'pending',
     index: true
   },
   
   // Fechas
   dueDate: { type: Date, default: null }, // Fecha de vencimiento (opcional)
+  creditHouse: { type: String, enum: ['CASA_RENAULT', 'CASA_DUSTER', ''], default: '' },
+  creditTermDays: { type: Number, default: null },
+  includeInPending: { type: Boolean, default: true },
   paidAt: { type: Date, default: null }, // Fecha de pago completo
   
   // Historial de pagos
@@ -73,6 +76,11 @@ AccountReceivableSchema.index({ companyId: 1, createdAt: -1 });
 // Calcular balance antes de guardar
 AccountReceivableSchema.pre('save', function(next) {
   this.balance = Math.max(0, this.totalAmount - this.paidAmount);
+
+  if (this.includeInPending === false) {
+    this.status = 'recorded';
+    return next();
+  }
   
   // Actualizar estado según el balance
   if (this.balance <= 0) {
