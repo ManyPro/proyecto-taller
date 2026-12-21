@@ -365,13 +365,36 @@ export async function createTransfer(req, res) {
 }
 
 // --- Recalcular balances secuenciales de una cuenta ---
-export async function recomputeAccountBalances(companyId, accountId){
+// options.fromDate: recalcula solo desde esa fecha, usando el balance del movimiento anterior.
+// options.session: participa en la misma transaccion de Mongo.
+export async function recomputeAccountBalances(companyId, accountId, options = {}){
   if(!companyId || !accountId) return;
-  const acc = await Account.findOne({ _id: accountId, companyId });
+  const session = options?.session || null;
+  const fromDateRaw = options?.fromDate ? new Date(options.fromDate) : null;
+  const fromDate = fromDateRaw && !Number.isNaN(fromDateRaw.getTime()) ? fromDateRaw : null;
+
+  let accQuery = Account.findOne({ _id: accountId, companyId });
+  if (session) accQuery = accQuery.session(session);
+  const acc = await accQuery;
   if(!acc) return;
-  
-  const entries = await CashFlowEntry.find({ companyId, accountId }).sort({ date: 1, _id: 1 }).lean();
+
   let running = acc.initialBalance || 0;
+  const entryFilter = { companyId, accountId };
+
+  if (fromDate) {
+    let prevQuery = CashFlowEntry.findOne({ companyId, accountId, date: { $lt: fromDate } })
+      .sort({ date: -1, _id: -1 });
+    if (session) prevQuery = prevQuery.session(session);
+    const prev = await prevQuery.lean();
+    if (prev && prev.balanceAfter != null && Number.isFinite(Number(prev.balanceAfter))) {
+      running = Number(prev.balanceAfter);
+      entryFilter.date = { $gte: fromDate };
+    }
+  }
+
+  let entriesQuery = CashFlowEntry.find(entryFilter).sort({ date: 1, _id: 1 }).lean();
+  if (session) entriesQuery = entriesQuery.session(session);
+  const entries = await entriesQuery;
   
   // Preparar actualizaciones en batch
   const updates = [];
@@ -392,7 +415,7 @@ export async function recomputeAccountBalances(companyId, accountId){
   
   // Ejecutar actualizaciones en batch si hay cambios
   if(updates.length > 0){
-    await CashFlowEntry.bulkWrite(updates);
+    await CashFlowEntry.bulkWrite(updates, session ? { session } : {});
   }
 }
 

@@ -65,6 +65,9 @@ async function coreRequest(method, path, data, extraHeaders = {}) {
   let body; try { body = JSON.parse(text); } catch { body = text; }
 
   if (!res.ok) {
+    if (res.status === 504 || res.status === 502) {
+      throw new Error('El servidor tardó demasiado en responder. Recarga el historial y verifica si el cambio quedó guardado.');
+    }
     // Preferir 'message' si está disponible (más descriptivo), sino usar 'error'
     const msg = (body && body.message) ? body.message : ((body && body.error) ? body.error : (typeof body === 'string' ? body : res.statusText));
     throw new Error(msg || `HTTP ${res.status}`);
