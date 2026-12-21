@@ -57,7 +57,8 @@ export async function htmlToPdfBuffer(
     displayHeaderFooter = true,
     scale = 1,
     headerTemplate,
-    footerTemplate
+    footerTemplate,
+    viewport
   } = {}
 ) {
   const executablePath = detectChromeExecutablePath();
@@ -83,6 +84,9 @@ export async function htmlToPdfBuffer(
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(timeoutMs);
+    if (viewport?.width && viewport?.height) {
+      await page.setViewport(viewport);
+    }
 
     // Load HTML
     await page.setContent(String(htmlDocument || ''), { waitUntil: 'networkidle0' });

@@ -196,7 +196,7 @@ window.bundleCompanyInvoices = function(companyId) {
     </div>
     <p id="bundle-msg" class="text-sm cr-muted mb-3"></p>
     <div class="flex gap-2">
-      <button type="button" id="bundle-go" class="cr-btn-green px-4 py-2 rounded-lg">Descargar zip</button>
+      <button type="button" id="bundle-go" class="cr-btn-orange px-4 py-2 rounded-lg font-semibold" style="background:#ea580c;background-image:linear-gradient(135deg,#ea580c,#c2410c);color:#ffffff;border:0;font-weight:700;">Descargar zip</button>
       <button type="button" id="bundle-cancel" class="cr-btn-gray-modal px-4 py-2 rounded-lg">Cerrar</button>
     </div>
   `;

@@ -11,6 +11,7 @@ import { publish } from '../lib/live.js';
 import { htmlToPdfBuffer } from '../lib/htmlToPdf.js';
 import { zipStore } from '../lib/zipStore.js';
 import { isCreditMethod } from '../lib/salePaymentMethods.js';
+import { renderActiveRemissionHtml } from './templates.controller.js';
 
 // ===== Empresas de Cartera =====
 
@@ -680,6 +681,16 @@ function moneyCop(amount) {
   return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(amount) || 0);
 }
 
+function remissionDocument(bodyHtml, css) {
+  const safeCss = String(css || '').replace(/<\/style/gi, '<\\/style');
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${safeCss}</style>
+    <style>
+      html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+      body { width: 816px; min-height: 1056px; }
+      @page { size: letter; margin: 8mm; }
+    </style></head><body>${bodyHtml}</body></html>`;
+}
+
 function remissionHtml(sale, companyName) {
   const credit = (sale.paymentMethods || []).find(m => isCreditMethod(m.method));
   const house = credit?.creditHouse === 'CASA_DUSTER' ? 'Casa Duster' : credit?.creditHouse === 'CASA_RENAULT' ? 'Casa Renault' : 'Crédito';
@@ -747,10 +758,22 @@ export const bundleCompanyRemissions = async (req, res) => {
 
   const files = [];
   for (const sale of sales) {
-    const pdf = await htmlToPdfBuffer(remissionHtml(sale, company.name || 'Empresa'), {
+    const rendered = await renderActiveRemissionHtml({
+      companyId,
+      originalCompanyId: req.originalCompanyId || companyId,
+      saleCompanyId: sale.companyId || companyId,
+      saleId: sale._id
+    });
+    const html = rendered
+      ? remissionDocument(rendered.html, rendered.css)
+      : remissionHtml(sale, company.name || 'Empresa');
+    const pdf = await htmlToPdfBuffer(html, {
       format: 'Letter',
       displayHeaderFooter: false,
-      margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' }
+      printBackground: true,
+      preferCSSPageSize: true,
+      margin: { top: '0', right: '0', bottom: '0', left: '0' },
+      viewport: { width: 816, height: 1056, deviceScaleFactor: 1 }
     });
     const number = String(sale.number || sale._id).padStart(5, '0');
     files.push({ name: `remision-${number}.pdf`, data: Buffer.from(pdf) });
