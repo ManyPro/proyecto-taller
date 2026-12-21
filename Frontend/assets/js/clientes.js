@@ -158,8 +158,10 @@
       const pdf = e.target.closest('[data-pdf]');
       const publish = e.target.closest('[data-publish]');
       const sendBack = e.target.closest('[data-return]');
+      const quote = e.target.closest('[data-quote]');
       if (pdf) openReviewPdf(pdf.dataset.pdf);
       if (publish) reviewDiagnosis(publish.dataset.publish, 'publish');
+      if (quote) openQuoteFromDiagnosis(quote.dataset.quote, quote.dataset.plate);
       if (sendBack) {
         const note = window.prompt('Nota para el técnico', '') || '';
         reviewDiagnosis(sendBack.dataset.return, 'return', note);
@@ -534,8 +536,9 @@
               <h4 class="text-lg font-bold text-white">${escapeHtml(row.plate || 'Sin placa')}</h4>
               <p class="text-sm text-slate-400">${escapeHtml(meta)} · ${pending ? 'Pendiente de revisión' : 'Publicado'}</p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <button type="button" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm font-semibold" data-pdf="${row.id}">PDF</button>
+              <button type="button" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold" data-quote="${row.id}" data-plate="${escapeHtml(row.plate || '')}">Cotizar</button>
               ${pending ? `<button type="button" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold" data-publish="${row.id}">Publicar</button>
               <button type="button" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-sm font-semibold" data-return="${row.id}">Devolver</button>` : ''}
             </div>
@@ -555,6 +558,14 @@
     const total = Number(count) || 0;
     badge.textContent = String(total);
     badge.hidden = total < 1;
+  }
+
+  function openQuoteFromDiagnosis(id, plate) {
+    const params = new URLSearchParams();
+    const cleanPlate = String(plate || '').trim().toUpperCase();
+    if (cleanPlate) params.set('plate', cleanPlate);
+    if (id) params.set('diagnosisId', id);
+    window.location.href = 'cotizaciones.html?' + params.toString();
   }
 
   async function openReviewPdf(id) {
