@@ -169,6 +169,7 @@ export function initQuotes({ getCompanyEmail }) {
   const btnIvaToggle = $('#q-iva-toggle');
   const previewWA = $('#q-whatsappPreview');
   const hideTotalWA = $('#q-hide-total-wa');
+  const copyWaBtn = $('#q-copy-wa');
   const hideTotalIcon = $('#q-hide-total-icon');
   const hideTotalText = $('#q-hide-total-text');
   let hideTotalState = false;
@@ -1988,6 +1989,42 @@ export function initQuotes({ getCompanyEmail }) {
     });
     // Inicializar estado del botón
     updateHideTotalButton();
+  }
+
+  if (copyWaBtn) {
+    copyWaBtn.addEventListener('click', async () => {
+      const text = previewWA?.textContent || '';
+      if (!text.trim()) {
+        alert('No hay vista previa para copiar.');
+        return;
+      }
+      try {
+        let copied = false;
+        if (navigator.clipboard?.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          } catch {}
+        }
+        if (!copied) {
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.left = '-9999px';
+          document.body.appendChild(area);
+          area.select();
+          copied = document.execCommand('copy');
+          area.remove();
+        }
+        if (!copied) throw new Error('copy failed');
+        const previous = copyWaBtn.textContent;
+        copyWaBtn.textContent = 'Copiado';
+        setTimeout(() => { copyWaBtn.textContent = previous || 'Copiar'; }, 1500);
+      } catch (error) {
+        alert('No se pudo copiar la vista previa.');
+      }
+    });
   }
 
   // Event listener para el botón toggle de IVA
