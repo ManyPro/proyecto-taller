@@ -520,8 +520,9 @@ export function initQuotes({ getCompanyEmail }) {
 
       cancelBtn.onclick = () => finish(null);
       confirmBtn.onclick = () => {
-        const priceValue = Math.round(Number(priceInput.value || 0) || 0);
-        if (priceValue <= 0) {
+        const rawPrice = String(priceInput.value ?? '').trim();
+        const priceValue = rawPrice === '' ? 0 : Math.round(Number(rawPrice));
+        if (!Number.isFinite(priceValue) || priceValue < 0) {
           priceInput.focus();
           return;
         }

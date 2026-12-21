@@ -121,7 +121,9 @@ SaleSchema.pre('save', function(next){
     // Calcular suma excluyendo items con SKU que empieza con "CP-" (items anidados de combos)
     const itemsSum = (this.items||[]).reduce((acc,it)=> {
       const sku = String(it.sku || '').toUpperCase();
-      const total = Number(it.total) || (Number(it.qty||0)*Number(it.unitPrice||0));
+      const storedTotal = Number(it.total);
+      // 0 es un total válido. Solo recalcular si el total no viene guardado.
+      const total = Number.isFinite(storedTotal) ? storedTotal : (Number(it.qty||0)*Number(it.unitPrice||0));
       
       // Si el SKU empieza con "CP-", es un item anidado de un combo - NO sumarlo
       // El precio del combo ya incluye estos items
@@ -131,24 +133,26 @@ SaleSchema.pre('save', function(next){
       
       return acc + total;
     }, 0);
-    
-    if(!this.subtotal || this.subtotal === 0){
+
+    const subtotalMissing = this.subtotal == null || !Number.isFinite(Number(this.subtotal));
+    if(subtotalMissing){
       // Si hay tax y total definidos, intentar inferir
       if(this.total && this.tax){
         const inferred = Number(this.total) - Number(this.tax);
         if(inferred >= 0) this.subtotal = inferred;
       }
-      if(!this.subtotal || this.subtotal === 0){
+      if(this.subtotal == null || !Number.isFinite(Number(this.subtotal))){
         this.subtotal = itemsSum;
       }
     }
-    // Si total es 0 puede ser válido (p.ej. descuento/abonos cubren el total).
+    // Si total es 0 puede ser válido (p.ej. descuento/abonos cubren el total, o ítems en precio 0).
     // Solo recalcular total automáticamente si NO hay descuento ni abonos.
     const hasDiscount = !!(this.discount && this.discount.type && Number(this.discount.value) > 0);
     const advancesSum = (this.advancePayments || []).reduce((a, p) => a + (Number(p?.amount) || 0), 0);
+    const totalMissing = this.total == null || !Number.isFinite(Number(this.total));
 
-    if((this.total == null || (this.total === 0 && !hasDiscount && advancesSum <= 0)) && (this.subtotal || itemsSum)){
-      this.total = (this.subtotal || itemsSum) + (this.tax||0);
+    if(totalMissing && !hasDiscount && advancesSum <= 0){
+      this.total = (Number(this.subtotal) || itemsSum) + (this.tax||0);
     }
   }
   next();

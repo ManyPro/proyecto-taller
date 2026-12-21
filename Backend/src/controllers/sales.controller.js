@@ -2607,7 +2607,7 @@ export const closeSale = async (req, res) => {
         
         if (cleaned.length) {
           // Si el frontend envía un total, usarlo para validación (puede ser más preciso si hay items recién agregados)
-          const frontendTotal = req.body?.total ? Math.round(Number(req.body.total)) : null;
+          const frontendTotal = req.body?.total != null && req.body.total !== '' ? Math.round(Number(req.body.total)) : null;
           const totalToUse = frontendTotal !== null ? frontendTotal : calculatedTotal;
           
           // CRÍTICO: Calcular suma asegurando que todos los amounts sean números enteros
@@ -2879,10 +2879,15 @@ export const closeSale = async (req, res) => {
       }
     };
     
-    res.json({ ok: true, sale: sale.toObject(), cashflowEntries, receivable: receivable?.toObject(), closeSummary });
+    const cashflowPayload = (cashflowEntries || []).map((entry) => (
+      entry && typeof entry.toObject === 'function' ? entry.toObject() : entry
+    ));
+    res.json({ ok: true, sale: sale.toObject(), cashflowEntries: cashflowPayload, receivable: receivable?.toObject(), closeSummary });
   } catch (err) {
     await session.abortTransaction().catch(()=>{});
-    res.status(400).json({ error: err?.message || 'Cannot close sale' });
+    if (!res.headersSent) {
+      res.status(400).json({ error: err?.message || 'Cannot close sale' });
+    }
   } finally {
     session.endSession();
   }

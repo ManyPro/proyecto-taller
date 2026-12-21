@@ -3561,7 +3561,7 @@ function fillCloseModal(){
         current = freshSale;
         syncCurrentIntoOpenList();
         // Asegurar que el total esté calculado correctamente
-        if (!current.total && current.items && current.items.length > 0) {
+        if ((current.total == null || current.total === '') && current.items && current.items.length > 0) {
           // CRÍTICO: No sumar items que son parte de un combo (SKU empieza con "CP-")
           // Estos items ya están incluidos en el precio del combo
           const calculatedSubtotal = current.items.reduce((sum, it) => {
@@ -6830,8 +6830,9 @@ async function showPriceConfirmationModal({ price, vehicleId }) {
 
     cancelBtn.onclick = () => finish(null);
     confirmBtn.onclick = () => {
-      const priceValue = Math.round(Number(priceInput.value || 0) || 0);
-      if (priceValue <= 0) {
+      const rawPrice = String(priceInput.value ?? '').trim();
+      const priceValue = rawPrice === '' ? 0 : Math.round(Number(rawPrice));
+      if (!Number.isFinite(priceValue) || priceValue < 0) {
         priceInput.focus();
         return;
       }
