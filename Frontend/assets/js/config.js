@@ -58,7 +58,36 @@
   // Cache busting: Actualizar este número cuando se desplieguen cambios
   // Formato: YYYYMMDDHHMM (año, mes, día, hora, minuto)
   // Ejemplo: 202501141430 = 14 de enero de 2025, 14:30
-  window.APP_VERSION = window.APP_VERSION || '202611131450';
+  window.APP_VERSION = window.APP_VERSION || '20261221d';
+
+  // Si hay una versión nueva publicada, recargar para no quedarse con archivos viejos en el celular.
+  try {
+    const versionKey = 'taller.appVersion';
+    fetch('/version.json?_=' + Date.now(), { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const remote = String(data?.version || '').trim();
+        if (!remote) return;
+        const local = localStorage.getItem(versionKey) || '';
+        const loaded = String(window.APP_VERSION || '').trim();
+        const stale = (local && local !== remote) || (loaded && loaded !== remote);
+        if (stale) {
+          const reloadKey = 'taller.appVersionReload';
+          if (sessionStorage.getItem(reloadKey) === remote) {
+            localStorage.setItem(versionKey, remote);
+            return;
+          }
+          sessionStorage.setItem(reloadKey, remote);
+          localStorage.setItem(versionKey, remote);
+          const url = new URL(window.location.href);
+          url.searchParams.set('v', remote);
+          window.location.replace(url.toString());
+          return;
+        }
+        localStorage.setItem(versionKey, remote);
+      })
+      .catch(() => {});
+  } catch {}
   
   // Función helper para agregar versión a URLs de assets
   window.assetUrl = function(path) {

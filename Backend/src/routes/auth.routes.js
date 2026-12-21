@@ -86,6 +86,24 @@ router.post('/login', async (req, res) => {
  * GET /api/v1/auth/company/me
  * header: Authorization: Bearer <token>
  */
+router.post('/refresh', authCompany, async (req, res) => {
+  try {
+    if (!req.company?.id) {
+      return res.status(401).json({ error: 'No autenticado' });
+    }
+    const company = await Company.findById(req.company.id);
+    if (!company) return res.status(401).json({ error: 'No autenticado' });
+    const token = signCompany(company);
+    return res.json({
+      token,
+      company: { id: company._id, name: company.name, email: company.email }
+    });
+  } catch (err) {
+    console.error('[auth/company/refresh] Error:', err);
+    return res.status(500).json({ error: 'Error al renovar la sesión' });
+  }
+});
+
 router.get('/me', authCompany, async (req, res) => {
   try {
     if (!req.company?.id) {
