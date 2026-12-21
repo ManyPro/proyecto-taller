@@ -6,7 +6,7 @@ import Notification from '../models/Notification.js';
 import PayrollSettlement from '../models/PayrollSettlement.js';
 import TechnicianDiagnosis from '../models/TechnicianDiagnosis.js';
 import { resolveTechnicianContext } from '../lib/technicianAccess.js';
-import { TECHNICIAN_CHECKLIST, normalizeChecklist } from '../lib/technicianChecklist.js';
+import { TECHNICIAN_CHECKLIST, normalizeChecklist, ratingLabel } from '../lib/technicianChecklist.js';
 import { generateTechnicianReport } from '../lib/technicianReport.js';
 import { findCurrentPayrollPeriod } from './payroll.controller.js';
 import { generateSettlementPdf } from './payroll.controller.js';
@@ -503,6 +503,31 @@ export const returnReview = async (req, res) => {
     logger.error('diagnosis.pending.error', { error: err?.message });
   }
   res.json({ diagnosis: publicDiagnosis(diagnosis) });
+};
+
+export const getReviewNotes = async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'No hay un diagnóstico para cotizar' });
+  const diagnosis = await TechnicianDiagnosis.findOne({
+    _id: req.params.id,
+    companyId: req.companyId,
+    status: { $in: ['submitted', 'published'] }
+  }).select('plate sections generalNote status').lean();
+  if (!diagnosis) return res.status(404).json({ error: 'No hay un diagnóstico para cotizar' });
+  const notes = normalizeChecklist(diagnosis.sections)
+    .filter((section) => section.note)
+    .map((section) => ({
+      id: section.id,
+      title: section.title,
+      rating: section.rating,
+      ratingLabel: ratingLabel(section.rating),
+      note: section.note
+    }));
+  res.json({
+    plate: diagnosis.plate || '',
+    status: diagnosis.status,
+    generalNote: String(diagnosis.generalNote || '').trim(),
+    notes
+  });
 };
 
 export const pendingReviewCount = async (req, res) => {

@@ -288,6 +288,8 @@ export function initQuotes({ getCompanyEmail }) {
     const urlParams = new URLSearchParams(window.location.search);
     const customerName = urlParams.get('customerName');
     const customerPhone = urlParams.get('customerPhone');
+    const plateParam = String(urlParams.get('plate') || '').trim().toUpperCase();
+    const diagnosisId = String(urlParams.get('diagnosisId') || '').trim();
     const vehicleId = urlParams.get('vehicleId');
     const year = urlParams.get('year');
     const context = urlParams.get('context');
@@ -364,7 +366,11 @@ export function initQuotes({ getCompanyEmail }) {
     }
 
     clearRows(); addRow();
-    loadDraft();
+    if (plateParam) {
+      if (iPlate) iPlate.value = plateParam;
+    } else {
+      loadDraft();
+    }
     recalcAll();
     bindUI();
     
@@ -6026,9 +6032,51 @@ export function initQuotes({ getCompanyEmail }) {
   }
 
     // Inicialización de la página
-  ensureInit();
-  setupPlateAutofill();
-  setupIdAutofill();
+  ensureInit().then(() => {
+    setupPlateAutofill();
+    setupIdAutofill();
+    const params = new URLSearchParams(window.location.search);
+    const plateParam = String(params.get('plate') || '').trim().toUpperCase();
+    const diagnosisId = String(params.get('diagnosisId') || '').trim();
+    if (plateParam && iPlate) {
+      iPlate.value = plateParam;
+      iPlate.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (diagnosisId) loadDiagnosisNotes(diagnosisId);
+  });
+}
+
+function escapeQuoteHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function loadDiagnosisNotes(diagnosisId) {
+  const box = document.getElementById('q-dx-notes');
+  const list = document.getElementById('q-dx-notes-list');
+  if (!box || !list) return;
+  try {
+    const data = await API.get(`/api/v1/technician-reviews/${encodeURIComponent(diagnosisId)}`);
+    const notes = Array.isArray(data?.notes) ? data.notes : [];
+    const generalNote = String(data?.generalNote || '').trim();
+    if (!notes.length && !generalNote) {
+      box.classList.add('hidden');
+      return;
+    }
+    const rows = notes.map((item) => {
+      const rating = item.ratingLabel && item.ratingLabel !== 'Sin revisar' ? ` · ${escapeQuoteHtml(item.ratingLabel)}` : '';
+      return `<li class="leading-snug"><span class="font-semibold">${escapeQuoteHtml(item.title || '')}</span>${rating}: ${escapeQuoteHtml(item.note || '')}</li>`;
+    });
+    if (generalNote) rows.push(`<li class="leading-snug"><span class="font-semibold">Anotaciones</span>: ${escapeQuoteHtml(generalNote)}</li>`);
+    list.innerHTML = rows.join('');
+    box.classList.remove('hidden');
+  } catch (error) {
+    console.warn('[quotes] diagnosis notes', error?.message || error);
+    box.classList.add('hidden');
+  }
 }
 
 
