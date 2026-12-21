@@ -2,7 +2,7 @@
    Orquestador de la UI: login, tabs y boot de módulos (notas, inventario, cotizaciones, precios, ventas)
 */
 
-import { initNotes } from "./notes.js";
+import { initNotes } from "./notes.js?v=20261221i";
 import { initInventory } from "./inventory.js";
 import { initQuotes } from "./quotes.js";
 import { API } from "./api.esm.js";
@@ -286,7 +286,7 @@ function __scopeFromBase(base){
 const __SCOPE = __scopeFromBase(window.API_BASE || window.BACKEND_URL || '');
 const featuresKeyFor = (email) => `taller.features:${__SCOPE}:${String(email||'').toLowerCase()}`;
 const FEATURE_CATALOG = [
-  { key: 'notas', label: 'Notas' },
+  { key: 'notas', label: 'Agenda' },
   { key: 'ventas', label: 'Ventas' },
   { key: 'cotizaciones', label: 'Cotizaciones' },
   { key: 'inventario', label: 'Inventario' },

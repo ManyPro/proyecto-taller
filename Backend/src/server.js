@@ -11,6 +11,8 @@ import mongoose from 'mongoose';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { logger } from './lib/logger.js';
+import Note from './models/Note.js';
+import CalendarEvent from './models/CalendarEvent.js';
 
 import { authCompany } from './middlewares/auth.js';
 import skusRouter from './routes/skus.routes.js';
@@ -368,9 +370,26 @@ if (!MONGODB_URI) {
   process.exit(1);
 }
 
+async function purgeRetiredNotes() {
+  const notes = await Note.deleteMany({});
+  const reminders = await CalendarEvent.deleteMany({
+    $or: [
+      { eventType: 'reminder' },
+      { noteId: { $exists: true, $ne: null } }
+    ]
+  });
+  logger.info('notes.purged', {
+    notes: notes.deletedCount,
+    reminders: reminders.deletedCount
+  });
+}
+
 mongoose.connect(MONGODB_URI, { dbName: process.env.MONGODB_DB || 'taller' })
   .then(() => {
     logger.info('mongo.connected', { db: process.env.MONGODB_DB || 'taller' });
+    purgeRetiredNotes().catch(err => {
+      logger.error('notes.purge.error', { err: err.message });
+    });
     
     // Iniciar job periódico para verificar notificaciones del calendario
     // Ejecutar después de un pequeño delay para asegurar que MongoDB esté completamente conectado

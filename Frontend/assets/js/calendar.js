@@ -3,6 +3,7 @@ import { formatDateForInput, formatDateTimeForInput, localDateTimeToISO, parseDa
 
 let currentDate = new Date();
 let events = [];
+let calendarView = 'month';
 
 const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
@@ -35,10 +36,22 @@ async function fetchAppointmentTechnicians() {
 function getEventsForDate(date) {
   const dateStr = formatDate(date);
   return events.filter(event => {
+    if (event.eventType === 'reminder' || event.noteId) return false;
     const eventStart = new Date(event.startDate);
     const eventStartStr = formatDate(eventStart);
     return eventStartStr === dateStr;
   });
+}
+
+function startOfWeek(date) {
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  day.setDate(day.getDate() - day.getDay());
+  return day;
+}
+
+function eventTimeLabel(event) {
+  const start = new Date(event.startDate);
+  return start.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 }
 
 function renderCalendar() {
@@ -48,14 +61,28 @@ function renderCalendar() {
   // Actualizar mes/año - formato más corto en móvil
   const monthYearEl = document.getElementById('calendar-month-year');
   if (monthYearEl) {
-    const isMobile = window.innerWidth < 640;
-    if (isMobile) {
-      // Formato corto para móvil: "Ene 2024"
-      const shortMonth = monthNames[month].substring(0, 3);
-      monthYearEl.textContent = `${shortMonth} ${year}`;
+    if (calendarView === 'week') {
+      const start = startOfWeek(currentDate);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 6);
+      const sameMonth = start.getMonth() === end.getMonth();
+      monthYearEl.textContent = sameMonth
+        ? `${start.getDate()}–${end.getDate()} ${monthNames[start.getMonth()]} ${start.getFullYear()}`
+        : `${start.getDate()} ${monthNames[start.getMonth()].slice(0, 3)} – ${end.getDate()} ${monthNames[end.getMonth()].slice(0, 3)} ${end.getFullYear()}`;
     } else {
-      monthYearEl.textContent = `${monthNames[month]} ${year}`;
+      const isMobile = window.innerWidth < 640;
+      if (isMobile) {
+        const shortMonth = monthNames[month].substring(0, 3);
+        monthYearEl.textContent = `${shortMonth} ${year}`;
+      } else {
+        monthYearEl.textContent = `${monthNames[month]} ${year}`;
+      }
     }
+  }
+
+  if (calendarView === 'week') {
+    renderWeek();
+    return;
   }
   
   // Obtener primer día del mes y cuántos días tiene
@@ -98,9 +125,23 @@ function renderCalendar() {
   }
 }
 
-function createDayElement(day, isOtherMonth, date, isToday = false, dayEvents = []) {
+function renderWeek() {
+  const daysContainer = document.getElementById('calendar-days');
+  if (!daysContainer) return;
+  daysContainer.innerHTML = '';
+  const start = startOfWeek(currentDate);
+  const today = new Date();
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(start);
+    date.setDate(start.getDate() + i);
+    const isToday = date.toDateString() === today.toDateString();
+    daysContainer.appendChild(createDayElement(date.getDate(), false, date, isToday, getEventsForDate(date), true));
+  }
+}
+
+function createDayElement(day, isOtherMonth, date, isToday = false, dayEvents = [], weekMode = false) {
   const dayEl = document.createElement('div');
-  dayEl.className = `notes-cal-day-cell min-h-[2.25rem] sm:min-h-[3rem] md:min-h-[3.25rem] p-0.5 sm:p-0.5 border border-slate-600/25 dark:border-slate-600/25 theme-light:border-slate-300/70 rounded-lg ${
+  dayEl.className = `notes-cal-day-cell ${weekMode ? 'notes-cal-week' : 'min-h-[2.25rem] sm:min-h-[3rem] md:min-h-[3.25rem]'} p-0.5 sm:p-1 border border-slate-600/25 dark:border-slate-600/25 theme-light:border-slate-300/70 rounded-lg ${
     isOtherMonth ? 'notes-cal-day--other bg-slate-950/25 dark:bg-slate-950/25 theme-light:bg-slate-200/40' : 'bg-slate-800/35 dark:bg-slate-800/35 theme-light:bg-white/70 backdrop-blur-sm'
   } ${
     isToday ? 'ring-1 sm:ring-2 ring-blue-500 ring-offset-0 sm:ring-offset-1 ring-offset-slate-900/80 dark:ring-offset-slate-900/80 theme-light:ring-offset-sky-50' : ''
@@ -120,18 +161,19 @@ function createDayElement(day, isOtherMonth, date, isToday = false, dayEvents = 
     const eventsContainer = document.createElement('div');
     eventsContainer.className = 'space-y-0.5 sm:space-y-0.5';
     
-    // En móvil mostrar solo 1 evento, en desktop hasta 3
-    const maxEvents = window.innerWidth < 640 ? 1 : 3;
+    const maxEvents = weekMode ? dayEvents.length : (window.innerWidth < 640 ? 1 : 3);
     dayEvents.slice(0, maxEvents).forEach(event => {
       const eventEl = document.createElement('div');
       eventEl.className = `text-[9px] sm:text-xs px-0.5 sm:px-1 py-0 sm:py-0.5 rounded truncate cursor-pointer hover:opacity-80 transition-opacity`;
       eventEl.style.backgroundColor = event.color || '#3b82f6';
       eventEl.style.color = 'white';
       eventEl.title = `${event.title}${event.description ? ': ' + event.description : ''}`;
-      // En móvil mostrar solo un punto de color si hay eventos, en desktop el título
-      if (window.innerWidth < 640) {
+      if (!weekMode && window.innerWidth < 640) {
         eventEl.textContent = '●';
         eventEl.className = `text-[8px] sm:text-xs px-0.5 sm:px-1 py-0 sm:py-0.5 rounded-full cursor-pointer hover:opacity-80 transition-opacity w-2 h-2 sm:w-auto sm:h-auto`;
+      } else if (weekMode) {
+        eventEl.textContent = `${eventTimeLabel(event)} ${event.title}`;
+        eventEl.className = 'text-[10px] sm:text-xs px-1 py-1 mb-1 rounded cursor-pointer hover:opacity-80 transition-opacity whitespace-normal leading-snug';
       } else {
         eventEl.textContent = event.title;
       }
@@ -145,7 +187,7 @@ function createDayElement(day, isOtherMonth, date, isToday = false, dayEvents = 
     if (dayEvents.length > maxEvents) {
       const moreEl = document.createElement('div');
       moreEl.className = 'text-[9px] sm:text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 px-0.5 sm:px-1';
-      moreEl.textContent = window.innerWidth < 640 ? `+${dayEvents.length}` : `+${dayEvents.length - maxEvents} más`;
+      moreEl.textContent = window.innerWidth < 640 ? `+${dayEvents.length - maxEvents}` : `+${dayEvents.length - maxEvents} más`;
       moreEl.onclick = (e) => {
         e.stopPropagation();
         openDayEventsModal(date, dayEvents);
@@ -190,7 +232,16 @@ function openNewEventModal(date = null) {
   
   body.innerHTML = `
     <div class="space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar pr-2">
-      <h3 class="text-lg font-semibold text-white dark:text-white theme-light:text-slate-900 mb-4">Nueva Cita/Evento</h3>
+      <h3 class="text-lg font-semibold text-white dark:text-white theme-light:text-slate-900 mb-4">Nueva cita</h3>
+
+      <div class="mb-3">
+        <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Título <span class="text-red-400">*</span></label>
+        <input id="event-title" type="text" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="CITA NOMBRE" />
+      </div>
+      <div class="mb-3">
+        <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Descripción</label>
+        <textarea id="event-description" rows="3" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y" placeholder="Descripción (opcional)"></textarea>
+      </div>
       
       <!-- Información del Cliente y Vehículo -->
       <div class="border-t border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 pt-4">
@@ -219,6 +270,15 @@ function openNewEventModal(date = null) {
           <div id="event-vehicle-dropdown" class="hidden absolute z-50 w-full mt-1 bg-slate-800 dark:bg-slate-800 theme-light:bg-white border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto"></div>
           <div id="event-vehicle-selected" class="mt-2 text-sm text-green-400 dark:text-green-400 theme-light:text-green-600 hidden"></div>
         </div>
+
+        <div class="mb-3 relative">
+          <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Cotización (opcional)</label>
+          <select id="event-quote" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none cursor-pointer">
+            <option value="">Sin cotización</option>
+          </select>
+          <div id="event-quote-loading" class="hidden text-xs text-blue-400 mt-1">Cargando cotizaciones...</div>
+          <div id="event-quote-info" class="hidden text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mt-1"></div>
+        </div>
       </div>
       
       <!-- Fecha y Hora (Función más importante) -->
@@ -236,47 +296,12 @@ function openNewEventModal(date = null) {
           </div>
         </div>
         
-        <div class="mb-3">
-          <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Fecha y hora de fin (opcional)</label>
-          <input id="event-end" type="datetime-local" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-        </div>
-        
         <div class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 bg-slate-800/30 dark:bg-slate-800/30 theme-light:bg-sky-100/50 p-2 rounded">
           <strong>Vista previa:</strong> <span id="event-datetime-preview" class="font-semibold">${new Date(defaultDate).toLocaleString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} (UTC)</span>
         </div>
       </div>
       
-      <!-- Cotización (Opcional) -->
       <div class="border-t border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 pt-4">
-        <h4 class="text-sm font-semibold text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-3">Cotización (Opcional)</h4>
-        <div class="relative">
-          <select id="event-quote" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none cursor-pointer">
-            <option value="">Sin cotización</option>
-          </select>
-          <div class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
-            <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-            </svg>
-          </div>
-        </div>
-        <div id="event-quote-loading" class="hidden text-xs text-blue-400 mt-1">Cargando cotizaciones...</div>
-        <div id="event-quote-info" class="hidden text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mt-1"></div>
-      </div>
-      
-      <!-- Información adicional -->
-      <div class="border-t border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 pt-4">
-        <h4 class="text-sm font-semibold text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-3">Información Adicional</h4>
-        
-        <div class="mb-3">
-          <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Título</label>
-          <input id="event-title" type="text" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Título del evento" />
-        </div>
-        
-        <div class="mb-3">
-          <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Descripción</label>
-          <textarea id="event-description" rows="3" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y" placeholder="Descripción (opcional)"></textarea>
-        </div>
-        
         <div class="mb-3">
           <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Quién agenda <span class="text-red-400">*</span></label>
           <select id="event-scheduler" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -318,7 +343,6 @@ function openNewEventModal(date = null) {
   const descriptionEl = document.getElementById('event-description');
   const startDateEl = document.getElementById('event-start-date');
   const startTimeEl = document.getElementById('event-start-time');
-  const endEl = document.getElementById('event-end');
   const schedulerEl = document.getElementById('event-scheduler');
   const schedulerColorPreviewEl = document.getElementById('event-scheduler-color-preview');
   const notificationEl = document.getElementById('event-notification');
@@ -359,11 +383,17 @@ function openNewEventModal(date = null) {
     schedulerColorPreviewEl.innerHTML = `Color asignado: <span class="inline-block w-3 h-3 rounded-full align-middle ml-1 mr-1" style="background:${selected.appointmentColor}"></span>${selected.appointmentColor}`;
   });
   
-  // Autocompletar título con nombre del cliente
-  customerNameEl.addEventListener('input', () => {
-    if (!titleEl.value.trim() && customerNameEl.value.trim()) {
-      titleEl.value = `Cita: ${customerNameEl.value.trim()}`;
-    }
+  let titleTouched = false;
+  function suggestedTitle() {
+    const name = customerNameEl.value.trim().toUpperCase();
+    return name ? `CITA ${name}` : '';
+  }
+  function refreshTitle() {
+    if (!titleTouched) titleEl.value = suggestedTitle();
+  }
+  customerNameEl.addEventListener('input', refreshTitle);
+  titleEl.addEventListener('input', () => {
+    titleTouched = titleEl.value.trim() !== suggestedTitle();
   });
   
   // Actualizar vista previa de fecha/hora (en UTC)
@@ -419,6 +449,7 @@ function openNewEventModal(date = null) {
         // Autocompletar datos
         customerNameEl.value = result.profile.customer.name || '';
         customerPhoneEl.value = result.profile.customer.phone || '';
+        refreshTitle();
         
         if (result.profile.vehicle.vehicleId) {
           vehicleIdEl.value = result.profile.vehicle.vehicleId;
@@ -439,6 +470,7 @@ function openNewEventModal(date = null) {
         // Limpiar si no se encuentra
         customerNameEl.value = '';
         customerPhoneEl.value = '';
+        refreshTitle();
         vehicleIdEl.value = '';
         vehicleSearchEl.value = '';
         vehicleSelectedEl.classList.add('hidden');
@@ -635,6 +667,9 @@ function openNewEventModal(date = null) {
       const startTime = startTimeEl.value;
       
       // Validaciones
+      if (!titleEl.value.trim()) {
+        return alert("El título es obligatorio");
+      }
       if (!plate) {
         return alert("La placa es obligatoria");
       }
@@ -653,14 +688,13 @@ function openNewEventModal(date = null) {
       
       // Usar función helper para evitar problemas de zona horaria
       const startDateTimeISO = localDateTimeToISO(startDate, startTime);
-      const endDateTimeISO = endEl.value ? localDateTimeToISO(endEl.value.split('T')[0], endEl.value.split('T')[1]) : null;
       const notificationAtISO = notificationEl.checked && notificationAtEl.value ? localDateTimeToISO(notificationAtEl.value.split('T')[0], notificationAtEl.value.split('T')[1]) : null;
       
       const payload = {
-        title: titleEl.value.trim() || `Cita: ${customerName}`,
+        title: titleEl.value.trim(),
         description: descriptionEl.value.trim(),
         startDate: startDateTimeISO,
-        endDate: endDateTimeISO || undefined,
+        endDate: null,
         scheduledByTechnician: schedulerEl.value,
         hasNotification: notificationEl.checked,
         notificationAt: notificationAtISO || undefined,
@@ -693,7 +727,6 @@ function openEventModal(event) {
   if (!modal || !body || !close) return;
   
   const startDate = new Date(event.startDate);
-  const endDate = event.endDate ? new Date(event.endDate) : null;
   const notificationAt = event.notificationAt ? new Date(event.notificationAt) : null;
   const hasCustomerData = event.plate && event.customer?.name && event.customer?.phone;
   
@@ -728,13 +761,6 @@ function openEventModal(event) {
         <div class="text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mb-1">Fecha y hora de inicio:</div>
         <div class="text-white dark:text-white theme-light:text-slate-900 font-semibold">${startDate.toLocaleString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} (UTC)</div>
       </div>
-      
-      ${endDate ? `
-        <div class="text-sm">
-          <div class="text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mb-1">Fecha y hora de fin:</div>
-          <div class="text-white dark:text-white theme-light:text-slate-900 font-semibold">${endDate.toLocaleString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} (UTC)</div>
-        </div>
-      ` : ''}
       
       ${event.hasNotification && notificationAt ? `
         <div class="text-sm">
@@ -936,7 +962,6 @@ function openEditEventModal(event) {
   if (!modal || !body) return;
   
   const startDate = new Date(event.startDate);
-  const endDate = event.endDate ? new Date(event.endDate) : null;
   const notificationAt = event.notificationAt ? new Date(event.notificationAt) : null;
   
   // Preparar valores para los campos nuevos usando UTC
@@ -948,7 +973,16 @@ function openEditEventModal(event) {
   
   body.innerHTML = `
     <div class="space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar pr-2">
-      <h3 class="text-lg font-semibold text-white dark:text-white theme-light:text-slate-900 mb-4">Editar Cita/Evento</h3>
+      <h3 class="text-lg font-semibold text-white dark:text-white theme-light:text-slate-900 mb-4">Editar cita</h3>
+
+      <div class="mb-3">
+        <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Título <span class="text-red-400">*</span></label>
+        <input id="event-edit-title" type="text" value="${htmlEscape(event.title || '')}" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      </div>
+      <div class="mb-3">
+        <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Descripción</label>
+        <textarea id="event-edit-description" rows="3" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y">${htmlEscape(event.description || '')}</textarea>
+      </div>
       
       <!-- Información del Cliente y Vehículo -->
       <div class="border-t border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 pt-4">
@@ -975,6 +1009,13 @@ function openEditEventModal(event) {
           <input type="hidden" id="event-edit-vehicle-id" value="${event.vehicleId || ''}" />
           <div id="event-edit-vehicle-dropdown" class="hidden absolute z-50 w-full mt-1 bg-slate-800 dark:bg-slate-800 theme-light:bg-white border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto"></div>
         </div>
+
+        <div class="mb-3">
+          <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Cotización (opcional)</label>
+          <select id="event-edit-quote" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Sin cotización</option>
+          </select>
+        </div>
       </div>
       
       <!-- Fecha y Hora -->
@@ -991,35 +1032,9 @@ function openEditEventModal(event) {
             <input id="event-edit-start-time" type="time" value="${eventStartTime}" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
         </div>
-        
-        <div class="mb-3">
-          <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Fecha y hora de fin (opcional)</label>
-          <input id="event-edit-end" type="datetime-local" value="${endDate ? formatDateTime(endDate) : ''}" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-        </div>
       </div>
       
-      <!-- Cotización (Opcional) -->
       <div class="border-t border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 pt-4">
-        <h4 class="text-sm font-semibold text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-3">Cotización (Opcional)</h4>
-        <select id="event-edit-quote" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <option value="">Sin cotización</option>
-        </select>
-      </div>
-      
-      <!-- Información adicional -->
-      <div class="border-t border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 pt-4">
-        <h4 class="text-sm font-semibold text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-3">Información Adicional</h4>
-        
-        <div class="mb-3">
-          <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Título</label>
-          <input id="event-edit-title" type="text" value="${htmlEscape(event.title)}" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-        </div>
-        
-        <div class="mb-3">
-          <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Descripción</label>
-          <textarea id="event-edit-description" rows="3" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y">${htmlEscape(event.description || '')}</textarea>
-        </div>
-        
         <div class="mb-3">
           <label class="block text-sm font-medium text-slate-300 dark:text-slate-300 theme-light:text-slate-800 mb-2">Quién agenda <span class="text-red-400">*</span></label>
           <select id="event-edit-scheduler" class="w-full p-3 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -1052,7 +1067,6 @@ function openEditEventModal(event) {
   const descriptionEl = document.getElementById('event-edit-description');
   const startDateEl = document.getElementById('event-edit-start-date');
   const startTimeEl = document.getElementById('event-edit-start-time');
-  const endEl = document.getElementById('event-edit-end');
   const schedulerEl = document.getElementById('event-edit-scheduler');
   const schedulerColorPreviewEl = document.getElementById('event-edit-scheduler-color-preview');
   const notificationEl = document.getElementById('event-edit-notification');
@@ -1067,6 +1081,20 @@ function openEditEventModal(event) {
   const vehicleIdEl = document.getElementById('event-edit-vehicle-id');
   const vehicleDropdownEl = document.getElementById('event-edit-vehicle-dropdown');
   const quoteEl = document.getElementById('event-edit-quote');
+
+  let titleTouched = titleEl.value.trim() !== (customerNameEl.value.trim() ? `CITA ${customerNameEl.value.trim().toUpperCase()}` : '');
+  function suggestedEditTitle() {
+    const name = customerNameEl.value.trim().toUpperCase();
+    return name ? `CITA ${name}` : '';
+  }
+  function refreshEditTitle() {
+    if (!titleTouched) titleEl.value = suggestedEditTitle();
+  }
+  customerNameEl.addEventListener('input', refreshEditTitle);
+  titleEl.addEventListener('input', () => {
+    titleTouched = titleEl.value.trim() !== suggestedEditTitle();
+  });
+  if (!titleEl.value.trim()) refreshEditTitle();
   
   let selectedVehicle = null;
   let vehicleSearchTimeout = null;
@@ -1264,14 +1292,13 @@ function openEditEventModal(event) {
       const startTime = startTimeEl.value;
       // Usar función helper para evitar problemas de zona horaria
       const startDateTimeISO = localDateTimeToISO(startDate, startTime);
-      const endDateTimeISO = endEl.value ? localDateTimeToISO(endEl.value.split('T')[0], endEl.value.split('T')[1]) : null;
       const notificationAtISO = notificationEl.checked && notificationAtEl.value ? localDateTimeToISO(notificationAtEl.value.split('T')[0], notificationAtEl.value.split('T')[1]) : null;
       
       const payload = {
         title: titleEl.value.trim(),
         description: descriptionEl.value.trim(),
         startDate: startDateTimeISO,
-        endDate: endDateTimeISO,
+        endDate: null,
         scheduledByTechnician: schedulerEl.value,
         hasNotification: notificationEl.checked,
         notificationAt: notificationAtISO,
@@ -1371,14 +1398,23 @@ function openDayEventsModal(date, dayEvents) {
 
 async function loadEvents() {
   try {
-    const year = currentDate.getFullYear();
-    const month = currentDate.getMonth();
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
+    let rangeStart;
+    let rangeEnd;
+    if (calendarView === 'week') {
+      rangeStart = startOfWeek(currentDate);
+      rangeEnd = new Date(rangeStart);
+      rangeEnd.setDate(rangeStart.getDate() + 6);
+      rangeEnd.setHours(23, 59, 59, 999);
+    } else {
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+      rangeStart = new Date(year, month, 1);
+      rangeEnd = new Date(year, month + 1, 0, 23, 59, 59, 999);
+    }
     
     const res = await API.calendar.list({
-      from: firstDay.toISOString(),
-      to: lastDay.toISOString()
+      from: rangeStart.toISOString(),
+      to: rangeEnd.toISOString()
     });
     
     events = res.items || [];
@@ -1749,17 +1785,43 @@ export function initCalendar() {
   
   if (prevBtn) {
     prevBtn.onclick = () => {
-      currentDate.setMonth(currentDate.getMonth() - 1);
+      if (calendarView === 'week') currentDate.setDate(currentDate.getDate() - 7);
+      else currentDate.setMonth(currentDate.getMonth() - 1);
       loadEvents().then(() => renderCalendar());
     };
   }
   
   if (nextBtn) {
     nextBtn.onclick = () => {
-      currentDate.setMonth(currentDate.getMonth() + 1);
+      if (calendarView === 'week') currentDate.setDate(currentDate.getDate() + 7);
+      else currentDate.setMonth(currentDate.getMonth() + 1);
       loadEvents().then(() => renderCalendar());
     };
   }
+
+  const monthViewBtn = document.getElementById('calendar-view-month');
+  const weekViewBtn = document.getElementById('calendar-view-week');
+  function paintViewButtons() {
+    const active = 'bg-blue-600 text-white';
+    const idle = 'bg-slate-700/50 text-slate-200 theme-light:bg-sky-100 theme-light:text-slate-800';
+    if (monthViewBtn) monthViewBtn.className = `px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg ${calendarView === 'month' ? active : idle}`;
+    if (weekViewBtn) weekViewBtn.className = `px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg ${calendarView === 'week' ? active : idle}`;
+  }
+  if (monthViewBtn) {
+    monthViewBtn.onclick = () => {
+      calendarView = 'month';
+      paintViewButtons();
+      renderCalendar();
+    };
+  }
+  if (weekViewBtn) {
+    weekViewBtn.onclick = () => {
+      calendarView = 'week';
+      paintViewButtons();
+      renderCalendar();
+    };
+  }
+  paintViewButtons();
   
   if (todayBtn) {
     todayBtn.onclick = () => {

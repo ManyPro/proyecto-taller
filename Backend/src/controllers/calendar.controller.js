@@ -289,7 +289,8 @@ export const updateEvent = async (req, res) => {
   
   // Usar el util de fechas para parsear correctamente
   if (body.startDate) body.startDate = localToUTC(body.startDate);
-  if (body.endDate) body.endDate = body.endDate ? localToUTC(body.endDate) : null;
+  if (body.endDate === null || body.endDate === '') body.endDate = null;
+  else if (body.endDate) body.endDate = localToUTC(body.endDate);
   if (body.notificationAt) body.notificationAt = body.notificationAt ? localToUTC(body.notificationAt) : null;
   if (body.hasNotification !== undefined) body.hasNotification = Boolean(body.hasNotification);
   if (body.allDay !== undefined) body.allDay = Boolean(body.allDay);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>M&M - Notas</title>
+  <title>M&M - Agenda</title>
   <link rel="stylesheet" href="./assets/ui.css?v=20260339" />
   <link rel="stylesheet" href="./assets/css/pages/home.css?v=20260332" />
   <script src="./assets/js/theme-engine.js"></script>
@@ -341,6 +341,10 @@
     #tab-notas .notes-calendar-panel .notes-cal-day-cell {
       transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
+    #tab-notas .notes-calendar-panel .notes-cal-day-cell.notes-cal-week {
+      min-height: 18rem;
+      align-content: start;
+    }
     #tab-notas .notes-calendar-panel .notes-cal-day-cell:hover:not(.notes-cal-day--other) {
       box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.45);
     }
@@ -515,7 +519,7 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <script src="./assets/js/cache-buster.js"></script>
-  <script src="./assets/js/config.js?v=20261221h"></script>
+  <script src="./assets/js/config.js?v=20261221i"></script>
 </head>
 <body data-page="notas">
   <div class="topbar sticky top-0 z-[1000] hidden" id="appHeader">
@@ -555,7 +559,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5">
           <nav class="flex items-center gap-1.5 scrollbar-hide pb-1" style="scrollbar-width: none; -ms-overflow-style: none;">
             <button data-tab="home" data-href="index.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Inicio</button>
-            <button data-tab="notas" data-feature="notas" data-href="notas.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Notas</button>
+            <button data-tab="notas" data-feature="notas" data-href="notas.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Agenda</button>
             <button data-tab="ventas" data-feature="ventas" data-href="ventas.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Ventas</button>
             <button data-tab="cotizaciones" data-feature="cotizaciones" data-href="cotizaciones.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Cotizaciones</button>
             <button data-tab="chats" data-feature="chats" data-href="chats.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Chats</button>
@@ -576,7 +580,7 @@
     <div id="mobileMenu" class="md:hidden hidden home-header-mobile-drawer shadow-xl">
       <div class="px-4 py-3 space-y-1">
         <button data-tab="home" data-href="index.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Inicio</button>
-        <button data-tab="notas" data-feature="notas" data-href="notas.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Notas</button>
+        <button data-tab="notas" data-feature="notas" data-href="notas.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Agenda</button>
         <button data-tab="ventas" data-feature="ventas" data-href="ventas.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Ventas</button>
         <button data-tab="cotizaciones" data-feature="cotizaciones" data-href="cotizaciones.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Cotizaciones</button>
         <button data-tab="chats" data-feature="chats" data-href="chats.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Chats</button>
@@ -606,19 +610,19 @@
         </div>
       </div>
 
-      <!-- ========== NOTAS ========== -->
+      <!-- ========== AGENDA ========== -->
       <section id="tab-notas" class="tab active min-w-0">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 min-w-0">
           <!-- Calendario -->
           <div class="notes-calendar-panel mb-4 sm:mb-5 rounded-2xl border p-3 sm:p-4">
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-3 gap-2">
-              <h3 class="font-sans text-lg sm:text-xl font-bold text-white dark:text-white theme-light:text-slate-900">Calendario</h3>
+              <h3 class="font-sans text-lg sm:text-xl font-bold text-white dark:text-white theme-light:text-slate-900">Agenda</h3>
               <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                 <button type="button" id="calendar-settings" class="notes-cal-btn w-full sm:w-auto px-3 sm:px-4 py-1.5 sm:py-2 font-semibold rounded-lg transition-all duration-200 text-xs sm:text-sm flex items-center justify-center gap-1">
                   <span>⚙️</span>
                   <span>Configuración</span>
                 </button>
-                <button type="button" id="calendar-new-event" class="mm-btn-primary w-full sm:w-auto px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-blue-600 to-blue-700 dark:from-blue-600 dark:to-blue-700 theme-light:from-blue-500 theme-light:to-blue-600 hover:from-blue-700 hover:to-blue-800 dark:hover:from-blue-700 dark:hover:to-blue-800 theme-light:hover:from-blue-600 theme-light:hover:to-blue-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200 text-xs sm:text-sm">+ Nuevo Evento</button>
+                <button type="button" id="calendar-new-event" class="mm-btn-primary w-full sm:w-auto px-3 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-blue-600 to-blue-700 dark:from-blue-600 dark:to-blue-700 theme-light:from-blue-500 theme-light:to-blue-600 hover:from-blue-700 hover:to-blue-800 dark:hover:from-blue-700 dark:hover:to-blue-800 theme-light:hover:from-blue-600 theme-light:hover:to-blue-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200 text-xs sm:text-sm">+ Nueva cita</button>
               </div>
             </div>
             
@@ -629,8 +633,9 @@
                 <span id="calendar-month-year" class="px-2 sm:px-4 py-1.5 font-sans tabular-nums text-white dark:text-white theme-light:text-slate-900 font-semibold text-xs sm:text-sm min-w-[120px] sm:min-w-auto text-center"></span>
                 <button type="button" id="calendar-next-month" class="notes-cal-btn px-2 sm:px-3 py-1.5 min-w-[2.25rem] rounded-lg transition-all duration-200 text-sm sm:text-base font-bold leading-none">›</button>
                 <button type="button" id="calendar-today" class="notes-cal-btn px-2 sm:px-3 py-1.5 rounded-lg transition-all duration-200 text-xs sm:text-sm ml-1 sm:ml-2 font-semibold">Hoy</button>
+                <button type="button" id="calendar-view-month" class="px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg">Mes</button>
+                <button type="button" id="calendar-view-week" class="px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg">Semana</button>
               </div>
-              <button type="button" id="calendar-sync-reminders" class="mm-btn-sync w-full sm:w-auto px-3 py-1.5 font-medium rounded-lg transition-all duration-200 text-xs sm:text-sm text-center border bg-yellow-600/20 hover:bg-yellow-600/40 text-yellow-400 hover:text-yellow-300 border-yellow-600/30 dark:bg-yellow-600/20 dark:hover:bg-yellow-600/40 dark:text-yellow-400 dark:hover:text-yellow-300 dark:border-yellow-600/30">Sincronizar Recordatorios</button>
             </div>
 
             <!-- Grid del calendario -->
@@ -669,117 +674,14 @@
             <!-- Días del mes -->
             <div id="calendar-days" class="grid grid-cols-7 gap-0.5 sm:gap-1 content-start"></div>
           </div>
-
-          <!-- Filtros -->
-          <div class="bg-slate-800/50 dark:bg-slate-800/50 theme-light:bg-sky-100/90 rounded-xl shadow-lg border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300/50 p-4 sm:p-5 mb-4 sm:mb-5" id="notes-filters">
-            <h3 class="font-sans text-lg sm:text-xl font-bold text-white dark:text-white theme-light:text-slate-900 mb-3">Filtros</h3>
-            <div class="notes-filter-grid grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-12 xl:items-end xl:gap-x-3 xl:gap-y-4">
-              <div class="min-w-0 sm:col-span-2 xl:col-span-4">
-                <label class="font-sans block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Placa</label>
-                <input id="f-plate" placeholder="ABC123" class="font-sans w-full min-w-0 px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200" />
-              </div>
-              <div class="min-w-0 xl:col-span-3">
-                <label class="font-sans block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Desde</label>
-                <input id="f-from" type="date" class="font-sans w-full min-w-0 px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200" />
-              </div>
-              <div class="min-w-0 xl:col-span-3">
-                <label class="font-sans block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Hasta</label>
-                <input id="f-to" type="date" class="font-sans w-full min-w-0 px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200" />
-              </div>
-              <div class="min-w-0 sm:col-span-2 xl:col-span-2 flex sm:justify-end xl:justify-start xl:items-end">
-                <button type="button" id="f-apply" class="mm-btn-primary shrink-0 px-6 py-2.5 rounded-lg font-semibold transition-all duration-200 shadow-md hover:shadow-lg bg-gradient-to-r from-blue-600 to-blue-700">Aplicar</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Grid de 2 columnas -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 min-w-0" id="notes-body">
-            <!-- Nueva Nota -->
-            <div class="bg-slate-800/50 dark:bg-slate-800/50 theme-light:bg-sky-100/90 rounded-xl shadow-lg border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300/50 p-4 sm:p-6 min-w-0 overflow-x-hidden" id="notes-new">
-              <h3 class="text-xl font-bold text-white dark:text-white theme-light:text-slate-900 mb-4">Nueva Nota</h3>
-              
-              <div class="mb-4">
-                <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Placa</label>
-                <input id="n-plate" placeholder="ABC123" class="w-full px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200" />
-              </div>
-              
-              <div class="mb-4">
-                <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Tipo</label>
-                <select id="n-type" class="w-full px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200">
-                  <option value="GENERICA">GENERICA</option>
-                  <option value="PAGO">PAGO</option>
-                </select>
-              </div>
-              
-              <div class="mb-4">
-                <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Persona encargada</label>
-                <select id="n-responsible" class="w-full px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200">
-                  <option value="">Selecciona...</option>
-                  <option value="DAVID">David</option>
-                  <option value="VALENTIN">Valentín</option>
-                  <option value="SEBASTIAN">Sebastián</option>
-                  <option value="GIOVANNY">Gio</option>
-                  <option value="SANDRA">Sandra</option>
-                  <option value="CEDIEL">Cediel</option>
-                </select>
-              </div>
-              
-              <div class="mb-4">
-                <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Contenido</label>
-                <textarea id="n-content" rows="3" class="w-full px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 resize-y min-h-0"></textarea>
-              </div>
-              
-              <div class="mb-4">
-                <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Fecha y hora (auto)</label>
-                <input id="n-when" disabled class="w-full px-4 py-2 bg-slate-900/30 dark:bg-slate-900/30 theme-light:bg-sky-100 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-600 focus:outline-none transition-all duration-200" />
-              </div>
-              
-              <div class="mb-4">
-                <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">⏰ Recordatorio (opcional)</label>
-                <input id="n-reminder" type="datetime-local" class="w-full px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200" />
-                <p class="text-xs text-slate-500 dark:text-slate-500 theme-light:text-slate-800 mt-1">Se te notificará cuando llegue la fecha y hora del recordatorio</p>
-              </div>
-              
-              <div id="pay-box" class="hidden mb-4">
-                <div class="mb-4">
-                  <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Monto del pago</label>
-                  <input id="n-pay-amount" type="number" min="0" step="0.01" class="w-full px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200" />
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Método de pago</label>
-                  <select id="n-pay-method" class="w-full px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200">
-                    <option value="EFECTIVO">EFECTIVO</option>
-                    <option value="TRANSFERENCIA">TRANSFERENCIA</option>
-                    <option value="TARJETA">TARJETA</option>
-                    <option value="DEPOSITO">DEPOSITO</option>
-                    <option value="CHEQUE">CHEQUE</option>
-                    <option value="OTRO">OTRO</option>
-                  </select>
-                </div>
-              </div>
-              
-              <div class="mb-4">
-                <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-800 mb-1.5">Imágenes/Videos</label>
-                <input id="n-files" type="file" multiple class="w-full px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700" />
-              </div>
-              
-              <button type="button" id="n-save" class="mm-btn-success w-full px-6 py-2.5 bg-gradient-to-r from-green-600 to-green-700 dark:from-green-600 dark:to-green-700 theme-light:from-green-500 theme-light:to-green-600 hover:from-green-700 hover:to-green-800 dark:hover:from-green-700 dark:hover:to-green-800 theme-light:hover:from-green-600 theme-light:hover:to-green-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200">Guardar Nota</button>
-            </div>
-
-            <!-- Historial -->
-            <div class="bg-slate-800/50 dark:bg-slate-800/50 theme-light:bg-sky-100/90 rounded-xl shadow-lg border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300/50 p-4 sm:p-6 min-w-0 overflow-x-hidden" id="notes-history">
-              <h3 class="text-xl font-bold text-white dark:text-white theme-light:text-slate-900 mb-4">Historial</h3>
-              <div id="notesList" class="space-y-3 custom-scrollbar max-h-[min(44vh,30rem)] overflow-y-auto overscroll-y-contain"></div>
-            </div>
-          </div>
         </div>
       </section>
     </section>
   </main>
 
   <script src="./assets/js/api.js?v=20261221e"></script>
-  <script type="module" src="./assets/js/notes.js" charset="utf-8"></script>
-  <script type="module" src="./assets/js/app.js?v=20261221d" charset="utf-8"></script>
+  <script type="module" src="./assets/js/notes.js?v=20261221i" charset="utf-8"></script>
+  <script type="module" src="./assets/js/app.js?v=20261221i" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
   <script>

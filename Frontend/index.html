@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="assets/styles.css?v=20251010" />
   <link rel="stylesheet" href="./assets/css/pages/home.css?v=20260406" />
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
-  <script src="./assets/js/config.js?v=20261221h"></script>
+  <script src="./assets/js/config.js?v=20261221i"></script>
 </head>
 <body data-page="home">
   <!-- ========== PORTAL (selección de tipo de acceso) ========== -->
@@ -173,7 +173,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5">
           <nav class="flex items-center gap-1.5 scrollbar-hide pb-1" style="scrollbar-width: none; -ms-overflow-style: none;">
             <button data-tab="home" data-href="index.html" class="nav-tab active px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Inicio</button>
-            <button data-tab="notas" data-feature="notas" data-href="notas.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Notas</button>
+            <button data-tab="notas" data-feature="notas" data-href="notas.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Agenda</button>
             <button data-tab="ventas" data-feature="ventas" data-href="ventas.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Ventas</button>
             <button data-tab="cotizaciones" data-feature="cotizaciones" data-href="cotizaciones.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Cotizaciones</button>
             <button data-tab="chats" data-feature="chats" data-href="chats.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Chats</button>
@@ -195,7 +195,7 @@
     <div id="mobileMenu" class="md:hidden hidden home-header-mobile-drawer shadow-xl">
       <div class="px-4 py-3 space-y-1">
         <button data-tab="home" data-href="index.html" class="mobile-nav-tab active w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Inicio</button>
-        <button data-tab="notas" data-feature="notas" data-href="notas.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Notas</button>
+        <button data-tab="notas" data-feature="notas" data-href="notas.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Agenda</button>
         <button data-tab="ventas" data-feature="ventas" data-href="ventas.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Ventas</button>
         <button data-tab="cotizaciones" data-feature="cotizaciones" data-href="cotizaciones.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Cotizaciones</button>
         <button data-tab="chats" data-feature="chats" data-href="chats.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Chats</button>
@@ -281,14 +281,14 @@
                 <div class="home-welcome-divider md:hidden mt-6 pt-6 border-t border-slate-700/50">
                   <p class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mb-4 text-center">Acceso rápido</p>
                   <div class="grid grid-cols-3 gap-3">
-                    <!-- Notas -->
+                    <!-- Agenda -->
                     <a href="notas.html" data-feature="notas" class="flex flex-col items-center cursor-pointer group transition-all duration-200 hover:scale-105">
                       <div class="w-12 h-12 rounded-lg bg-yellow-500/20 dark:bg-yellow-500/20 theme-light:bg-yellow-100 flex items-center justify-center mb-2 group-hover:bg-yellow-500/30 dark:group-hover:bg-yellow-500/30 theme-light:group-hover:bg-yellow-200 transition-colors duration-200">
                         <svg class="w-6 h-6 text-yellow-400 dark:text-yellow-400 theme-light:text-yellow-600 group-hover:text-yellow-300 dark:group-hover:text-yellow-300 theme-light:group-hover:text-yellow-700 transition-colors duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
                         </svg>
                       </div>
-                      <span class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 group-hover:text-yellow-400 dark:group-hover:text-yellow-400 theme-light:group-hover:text-yellow-600 font-medium transition-colors duration-200">Notas</span>
+                      <span class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 group-hover:text-yellow-400 dark:group-hover:text-yellow-400 theme-light:group-hover:text-yellow-600 font-medium transition-colors duration-200">Agenda</span>
                     </a>
                     <!-- Inventario -->
                     <a href="inventario.html" data-feature="inventario" class="flex flex-col items-center cursor-pointer group transition-all duration-200 hover:scale-105">
@@ -372,7 +372,7 @@
   </main>
 
   <script src="./assets/js/api.js?v=20261221e"></script>
-  <script type="module" src="./assets/js/app.js?v=20261221d" charset="utf-8"></script>
+  <script type="module" src="./assets/js/app.js?v=20261221i" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
   <script src="./assets/js/home-page.js" defer></script>
