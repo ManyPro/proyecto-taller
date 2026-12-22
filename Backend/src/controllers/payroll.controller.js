@@ -431,8 +431,47 @@ export const listAllPeriods = async (req, res) => {
     if (status === 'open' || status === 'closed') {
       filter.status = status;
     }
-    const items = await PayrollPeriod.find(filter).sort({ startDate: -1 });
-    res.json(items);
+    const limit = Math.min(10, Math.max(1, Number(req.query.limit) || 10));
+    const skip = Math.max(0, Number(req.query.skip) || 0);
+    const [items, total] = await Promise.all([
+      PayrollPeriod.find(filter).sort({ startDate: -1, createdAt: -1 }).skip(skip).limit(limit).lean(),
+      PayrollPeriod.countDocuments(filter)
+    ]);
+
+    const periodIds = items.map((period) => period._id);
+    const companyMatch = mongoose.Types.ObjectId.isValid(String(req.companyId))
+      ? new mongoose.Types.ObjectId(String(req.companyId))
+      : req.companyId;
+    const paidRows = periodIds.length
+      ? await PayrollSettlement.aggregate([
+        { $match: { companyId: companyMatch, periodId: { $in: periodIds }, paidAmount: { $gt: 0 } } },
+        { $group: { _id: { periodId: '$periodId', technicianName: '$technicianName' }, paid: { $sum: '$paidAmount' } } }
+      ])
+      : [];
+
+    const paidByPeriod = new Map();
+    for (const row of paidRows) {
+      const periodKey = String(row._id.periodId);
+      if (!paidByPeriod.has(periodKey)) paidByPeriod.set(periodKey, { paidTotal: 0, technicians: [] });
+      const bucket = paidByPeriod.get(periodKey);
+      const paid = Math.round(Number(row.paid) || 0);
+      bucket.paidTotal += paid;
+      bucket.technicians.push({ name: row._id.technicianName || 'Sin nombre', paid });
+    }
+    for (const bucket of paidByPeriod.values()) {
+      bucket.technicians.sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
+    }
+
+    res.json({
+      items: items.map((period) => {
+        const paid = paidByPeriod.get(String(period._id)) || { paidTotal: 0, technicians: [] };
+        return { ...period, paidTotal: paid.paidTotal, technicians: paid.technicians };
+      }),
+      total,
+      skip,
+      limit,
+      hasMore: skip + items.length < total
+    });
   } catch (err) {
     res.status(500).json({ error: 'Error al listar períodos', message: err.message });
   }
