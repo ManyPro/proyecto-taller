@@ -528,8 +528,122 @@
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
     }
+    .stock-allocation-modal {
+      width: 100%;
+      max-width: 36rem;
+      margin: 0 auto;
+      color: inherit;
+    }
+    .stock-allocation-modal h3 {
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin: 0 2.5rem 6px 0;
+    }
+    .stock-allocation-lead,
+    #stock-source-msg {
+      font-size: 0.9rem;
+      margin: 0 0 12px;
+    }
+    #stock-source-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: min(48vh, 28rem);
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .stock-allocation-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      border-radius: 12px;
+    }
+    .stock-allocation-info {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .stock-allocation-info span {
+      font-size: 0.8rem;
+      opacity: 0.85;
+    }
+    .stock-allocation-stepper {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .stock-allocation-stepper button {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.6);
+      background: rgba(37, 99, 235, 0.15);
+      color: inherit;
+      font-size: 1.4rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .stock-allocation-stepper input {
+      width: 56px;
+      height: 44px;
+      text-align: center;
+      font-size: 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.6);
+    }
+    .stock-allocation-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-top: 12px;
+    }
+    .stock-allocation-actions button {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 800;
+    }
     /* Asegurar que el modal sea responsive en móviles */
     @media (max-width: 640px) {
+      #modal .flex:has(#qr-manual) {
+        flex-direction: column !important;
+        align-items: stretch !important;
+      }
+      #modal #qr-manual {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 44px !important;
+        font-size: 16px !important;
+      }
+      #modal #qr-add-manual,
+      #modal #qr-skip-slot {
+        width: 100% !important;
+        min-height: 44px !important;
+      }
+      .stock-allocation-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .stock-allocation-stepper {
+        justify-content: flex-end;
+      }
+      .stock-allocation-actions {
+        flex-direction: column-reverse;
+      }
+      .stock-allocation-actions button {
+        width: 100%;
+      }
+      #sales-body .qty {
+        width: 72px !important;
+        max-width: 72px;
+        min-height: 40px;
+        font-size: 16px;
+      }
       #modal {
         padding: 0.5rem;
       }
@@ -795,7 +909,7 @@
   <script src="./assets/js/cache-buster.js"></script>
   <link rel="stylesheet" href="assets/styles.css?v=20260406" />
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
-  <script src="./assets/js/config.js?v=20261222c"></script>
+  <script src="./assets/js/config.js?v=20261222d"></script>
 </head>
 <body data-page="ventas">
   <!-- ========== APP HEADER ========== -->
@@ -1698,14 +1812,14 @@
 
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.4/dist/tesseract.min.js"></script>
-  <script src="./assets/js/api.js?v=20261222c"></script>
+  <script src="./assets/js/api.js?v=20261222d"></script>
   <!-- Chart.js para gráficos -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <!-- jsPDF para exportar PDF -->
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
-  <script type="module" src="./assets/js/sales.js?v=20261222c" charset="utf-8"></script>
-  <script type="module" src="./assets/js/app.js?v=20261222c" charset="utf-8"></script>
+  <script type="module" src="./assets/js/sales.js?v=20261222d" charset="utf-8"></script>
+  <script type="module" src="./assets/js/app.js?v=20261222d" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
   
