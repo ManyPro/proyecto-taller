@@ -667,13 +667,20 @@ async function loadOpenPeriods(){
   }
 }
 
-async function loadAllPeriods(){
+let loadedPeriods = [];
+let periodsHasMore = false;
+
+async function loadAllPeriods(append = false){
   try {
-    const list = await api.get('/api/v1/payroll/periods');
+    const skip = append ? loadedPeriods.length : 0;
+    const page = await api.get(`/api/v1/payroll/periods?limit=10&skip=${skip}`);
+    const list = Array.isArray(page) ? page : (page.items || []);
+    periodsHasMore = Array.isArray(page) ? false : !!page.hasMore;
+    loadedPeriods = append ? loadedPeriods.concat(list) : list;
     const container = document.getElementById('ppd-list');
     if (!container) return;
     
-    if (!list || list.length === 0) {
+    if (!loadedPeriods.length) {
       container.innerHTML = '<div class="text-center py-6 px-4 border border-dashed py-dashed rounded-lg py-muted">No hay períodos creados. Crea el primero arriba.</div>';
       return;
     }
@@ -685,7 +692,8 @@ async function loadAllPeriods(){
       'weekly': { label: 'Semanal', icon: '🗓️' }
     };
     
-    const rows = list.map(p => {
+    const formatMoney = (val) => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(val || 0);
+    const rows = loadedPeriods.map(p => {
       const typeInfo = typeLabels[p.periodType] || { label: p.periodType, icon: '📅' };
       const start = new Date(p.startDate);
       const end = new Date(p.endDate);
@@ -715,16 +723,21 @@ async function loadAllPeriods(){
             </div>
           </div>
           <div class="flex gap-2 items-center">
-            <div class="text-xs py-muted">
-              ID: <code class="text-xs py-code-inline px-1.5 py-0.5 rounded">${String(p._id).slice(-8)}</code>
+            <div class="text-right">
+              <div class="text-xs py-muted">Neto pagado</div>
+              <div class="text-sm font-bold py-money-pos">${formatMoney(p.paidTotal)}</div>
             </div>
             ${p.status === 'open' ? `<button type="button" class="x-close-period py-btn-danger-soft px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 cursor-pointer" data-id="${p._id}" title="Cerrar período">🔒 Cerrar</button>` : ''}
           </div>
         </div>
+        ${(p.technicians || []).length ? `<div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs py-muted">${p.technicians.map((tech) => `<span>${htmlEscape(tech.name)}: <strong class="py-text">${formatMoney(tech.paid)}</strong></span>`).join('')}</div>` : '<div class="mt-2 text-xs py-muted">Sin pagos en este período.</div>'}
       </div>`;
     }).join('');
     
-    container.innerHTML = rows;
+    container.innerHTML = rows + (periodsHasMore
+      ? '<button type="button" id="ppd-more" class="py-btn-secondary w-full sm:w-auto px-4 py-2 text-sm font-semibold rounded-lg mt-2">Cargar 10 más</button>'
+      : '');
+    document.getElementById('ppd-more')?.addEventListener('click', () => loadAllPeriods(true));
     
     // Agregar event listeners para cerrar períodos
     container.querySelectorAll('.x-close-period').forEach(btn => {
@@ -732,7 +745,7 @@ async function loadAllPeriods(){
         const periodId = btn.getAttribute('data-id');
         if (!periodId) return;
         
-        const period = list.find(p => String(p._id) === periodId);
+        const period = loadedPeriods.find(p => String(p._id) === periodId);
         if (!period) return;
         
         const start = new Date(period.startDate).toLocaleDateString('es-CO');
