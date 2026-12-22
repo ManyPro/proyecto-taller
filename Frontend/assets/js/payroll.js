@@ -1798,10 +1798,123 @@ async function approve(){
   }
 }
 
+let pendingApprovedSettlements = [];
+let payAllBalances = [];
+
+function unpaidApprovedSettlements(items) {
+  return (items || []).filter((s) => s.status === 'approved' && Number(s.paidAmount || 0) === 0 && Math.round(Math.abs(Number(s.netTotal) || 0)) > 0);
+}
+
+function formatPayrollMoney(val) {
+  return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(val || 0);
+}
+
+function updatePayAllSummary() {
+  const summary = document.getElementById('pp-all-summary');
+  const select = document.getElementById('pp-all-account');
+  const btn = document.getElementById('pp-pay-all');
+  if (!summary) return;
+  const payable = unpaidApprovedSettlements(pendingApprovedSettlements);
+  const total = payable.reduce((sum, s) => sum + Math.round(Math.abs(Number(s.netTotal) || 0)), 0);
+  if (!payable.length) {
+    summary.textContent = 'No hay liquidaciones aprobadas sin pagar.';
+    if (btn) btn.disabled = true;
+    return;
+  }
+  const accountId = select?.value || '';
+  const account = payAllBalances.find((row) => String(row.accountId) === String(accountId));
+  const base = `${payable.length} liquidación(es). Total a pagar: ${formatPayrollMoney(total)}.`;
+  if (!accountId) {
+    summary.textContent = `${base} Elige la cuenta.`;
+    if (btn) btn.disabled = false;
+    return;
+  }
+  const balance = Number(account?.balance || 0);
+  if (balance < total) {
+    summary.textContent = `${base} Saldo de la cuenta: ${formatPayrollMoney(balance)}. No alcanza, así que el pago queda bloqueado.`;
+    if (btn) btn.disabled = true;
+    return;
+  }
+  summary.textContent = `${base} Saldo de la cuenta: ${formatPayrollMoney(balance)}. Después del pago quedarían ${formatPayrollMoney(balance - total)}.`;
+  if (btn) btn.disabled = false;
+}
+
+async function loadPayAllAccounts() {
+  const select = document.getElementById('pp-all-account');
+  if (!select) return;
+  try {
+    const [accounts, balances] = await Promise.all([
+      api.get('/api/v1/cashflow/accounts'),
+      api.get('/api/v1/cashflow/accounts/balances')
+    ]);
+    payAllBalances = balances?.balances || [];
+    const current = select.value;
+    if (!accounts || !accounts.length) {
+      select.innerHTML = '<option value="">No hay cuentas disponibles</option>';
+    } else {
+      select.innerHTML = '<option value="">Seleccione cuenta…</option>' + accounts.map((a) => {
+        const typeLabel = a.type === 'CASH' ? '💵 Efectivo' : '🏦 Banco';
+        const bal = payAllBalances.find((row) => String(row.accountId) === String(a._id));
+        const balText = bal ? ` · ${formatPayrollMoney(bal.balance)}` : '';
+        return `<option value="${a._id}">${typeLabel} - ${htmlEscape(a.name)}${balText}</option>`;
+      }).join('');
+      if (current) select.value = current;
+    }
+  } catch (err) {
+    select.innerHTML = '<option value="">Error al cargar cuentas</option>';
+  }
+  updatePayAllSummary();
+}
+
+async function payAllSettlements() {
+  const select = document.getElementById('pp-all-account');
+  const accountId = select?.value?.trim();
+  const payable = unpaidApprovedSettlements(pendingApprovedSettlements);
+  if (!payable.length) {
+    alert('No hay liquidaciones aprobadas sin pagar.');
+    return;
+  }
+  if (!accountId) {
+    alert('Selecciona la cuenta de donde sale el dinero.');
+    select?.focus();
+    return;
+  }
+  const total = payable.reduce((sum, s) => sum + Math.round(Math.abs(Number(s.netTotal) || 0)), 0);
+  const accountName = select.options[select.selectedIndex]?.textContent || 'la cuenta';
+  if (!confirm(`¿Pagar ${payable.length} liquidación(es) por ${formatPayrollMoney(total)} desde ${accountName}?\n\nSe descuenta el neto completo de cada una.`)) {
+    return;
+  }
+  const btn = document.getElementById('pp-pay-all');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Pagando...';
+  }
+  try {
+    const r = await api.post('/api/v1/payroll/settlements/pay-all', { accountId });
+    const result = document.getElementById('pp-result');
+    if (result) {
+      result.innerHTML = `<div class="p-4 bg-green-500/10 border border-green-500 rounded-lg mb-4 text-sm py-text">Se pagaron ${r.paidCount} liquidación(es) por ${formatPayrollMoney(r.totalPaid)} desde ${htmlEscape(r.accountName || '')}.</div>`;
+    }
+    await Promise.all([loadPendingSettlements(), loadSettlements(), loadPayAllAccounts()]);
+  } catch (err) {
+    const result = document.getElementById('pp-result');
+    if (result) {
+      result.innerHTML = `<div class="p-3 py-alert-error rounded-lg text-sm">${htmlEscape(err.message || 'No se pudo pagar')}</div>`;
+    }
+  } finally {
+    if (btn) {
+      btn.textContent = 'Pagar todas';
+      updatePayAllSummary();
+    }
+  }
+}
+
 async function loadPendingSettlements(){
   try {
     const r = await api.get('/api/v1/payroll/settlements', { status: 'approved' });
     const items = r.items || [];
+    pendingApprovedSettlements = items;
+    updatePayAllSummary();
     
     const container = document.getElementById('pp-pending-list');
     const select = document.getElementById('pp-settlementSel');
@@ -3100,6 +3213,8 @@ function init(){
     }
   }, 500);
   el('pp-pay')?.addEventListener('click', pay);
+  el('pp-pay-all')?.addEventListener('click', payAllSettlements);
+  el('pp-all-account')?.addEventListener('change', updatePayAllSummary);
   el('pp-add-payment')?.addEventListener('click', () => {
     window.addPayment();
   });
@@ -3152,6 +3267,7 @@ function init(){
   loadAllPeriods();
   loadPendingSettlements();
   loadCashFlowAccounts();
+  loadPayAllAccounts();
   // Cargar listados al inicio
   setTimeout(loadSettlements, 0);
   switchTab('settlements');
@@ -3169,6 +3285,7 @@ function switchTab(name){
   } else if (name === 'pay') {
     loadPendingSettlements();
     loadCashFlowAccounts();
+    loadPayAllAccounts();
   }
 }
 
