@@ -1967,6 +1967,121 @@ export const paySettlement = async (req, res) => {
   }
 };
 
+const formatPayrollMoney = (val) => new Intl.NumberFormat('es-CO', {
+  style: 'currency',
+  currency: 'COP',
+  minimumFractionDigits: 0
+}).format(val || 0);
+
+export const payAllApprovedSettlements = async (req, res) => {
+  try {
+    const accountId = req.body?.accountId;
+    if (!accountId || !mongoose.Types.ObjectId.isValid(String(accountId))) {
+      return res.status(400).json({ error: 'Selecciona la cuenta de donde sale el dinero' });
+    }
+
+    const Account = (await import('../models/Account.js')).default;
+    const account = await Account.findOne({ _id: accountId, companyId: req.companyId });
+    if (!account) return res.status(404).json({ error: 'Cuenta no encontrada' });
+
+    const settlements = await PayrollSettlement.find({
+      companyId: req.companyId,
+      status: 'approved',
+      $or: [{ paidAmount: { $exists: false } }, { paidAmount: null }, { paidAmount: 0 }]
+    }).sort({ createdAt: 1 });
+
+    const payable = settlements
+      .map((st) => ({ st, amount: Math.round(Math.abs(Number(st.netTotal) || 0)) }))
+      .filter((row) => row.amount > 0);
+
+    if (!payable.length) {
+      return res.status(400).json({ error: 'No hay liquidaciones aprobadas sin pagar' });
+    }
+
+    const total = payable.reduce((sum, row) => sum + row.amount, 0);
+    const balance = await computeBalance(accountId, req.companyId);
+    if (balance < total) {
+      return res.status(400).json({
+        error: 'Saldo insuficiente',
+        message: `La cuenta "${account.name}" no alcanza para pagar todas. Saldo disponible: ${formatPayrollMoney(balance)}. Total a pagar: ${formatPayrollMoney(total)}. No se descontó nada.`
+      });
+    }
+
+    const createdEntries = [];
+    const currentNow = utcNow();
+    let runningBalance = balance;
+
+    for (const row of payable) {
+      const st = await PayrollSettlement.findOne({ _id: row.st._id, companyId: req.companyId });
+      if (!st || st.status !== 'approved' || Number(st.paidAmount || 0) > 0) {
+        return res.status(409).json({
+          error: 'Una liquidación cambió mientras se pagaba',
+          message: createdEntries.length
+            ? `Se alcanzaron a pagar ${createdEntries.length} liquidación(es) y el resto se detuvo. Revisa la lista antes de volver a pagar.`
+            : 'Una liquidación cambió. No se descontó nada.'
+        });
+      }
+
+      const amount = Math.round(Math.abs(Number(st.netTotal) || 0));
+      if (amount !== row.amount) {
+        return res.status(409).json({
+          error: 'Una liquidación cambió mientras se pagaba',
+          message: createdEntries.length
+            ? `Se alcanzaron a pagar ${createdEntries.length} liquidación(es) y el resto se detuvo. Revisa la lista antes de volver a pagar.`
+            : 'El neto de una liquidación cambió. No se descontó nada.'
+        });
+      }
+
+      runningBalance -= amount;
+      const entry = await CashFlowEntry.create({
+        companyId: req.companyId,
+        accountId,
+        date: currentNow,
+        kind: 'OUT',
+        source: 'MANUAL',
+        tag: 'SUELDOS',
+        sourceRef: String(st._id),
+        description: `Pago de nómina: ${st.technicianName || 'Sin nombre'}`,
+        amount,
+        balanceAfter: runningBalance,
+        meta: {
+          type: 'PAYROLL',
+          category: 'PAYROLL',
+          technicianId: st.technicianId,
+          technicianName: st.technicianName,
+          settlementId: String(st._id),
+          batch: true
+        }
+      });
+
+      st.paidAmount = amount;
+      st.paidCashflowId = entry._id;
+      st.paidCashflowIds = [...(st.paidCashflowIds || []), entry._id];
+      st.status = 'paid';
+      await st.save();
+      createdEntries.push(entry);
+    }
+
+    try {
+      await recomputeAccountBalances(req.companyId, accountId);
+    } catch (errRecompute) {
+      console.error('[payAllApprovedSettlements] Error recalculando balance', errRecompute?.message);
+    }
+    try {
+      await publish(req.companyId, 'cashflow:created', { accountId: String(accountId) });
+    } catch {}
+
+    res.json({
+      ok: true,
+      paidCount: createdEntries.length,
+      totalPaid: total,
+      accountName: account.name
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al pagar las liquidaciones', message: err.message });
+  }
+};
+
 export const listSettlements = async (req, res) => {
   try {
     const { periodId, technicianId, technicianName, status } = req.query;

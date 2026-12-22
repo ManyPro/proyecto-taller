@@ -15,6 +15,7 @@ import {
   approveSettlement,
   unapproveSettlement,
   paySettlement,
+  payAllApprovedSettlements,
   listSettlements,
   generateSettlementPdf,
   printSettlementHtml
@@ -52,6 +53,7 @@ router.post('/settlements/preview', previewSettlement);
 router.post('/settlements/approve', requireCompanyManager, approveSettlement);
 router.post('/settlements/unapprove', requireCompanyManager, unapproveSettlement);
 router.post('/settlements/pay', requireCompanyManager, paySettlement);
+router.post('/settlements/pay-all', requireCompanyManager, payAllApprovedSettlements);
 router.get('/settlements', listSettlements);
 router.get('/settlements/:id/pdf', generateSettlementPdf);
 router.get('/settlements/:id/print', printSettlementHtml);
