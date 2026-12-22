@@ -2,7 +2,13 @@ import { API } from './api.esm.js';
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from './feature-gating.js';
 import { setupNumberInputsPasteHandler, setupNumberInputPasteHandler } from './number-utils.js';
 import { priceTemplatePickerHtml, oneTimeSaveToggleHtml, bindPriceTemplatePicker, bindSaveToListToggle, isSaveToListEnabled, fillStandardPriceFields, applyLinkedProductUI, normalizeComboProduct } from './priceCreateExtras.js';
-import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261222c';
+import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261222d';
+
+function revealLatestInventoryLine() {
+  const rows = document.querySelectorAll('.sale-row-inventory');
+  const row = rows[rows.length - 1];
+  row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 
 async function allocateMissingSaleLines() {
   if (!current?.items?.length) return true;
@@ -6429,6 +6435,7 @@ function openQR(){
       current = await API.sales.addItem(saleId, { source:'inventory', refId: picked.item._id, qty:1, allocations: picked.allocations });
       syncCurrentIntoOpenList();
       await renderAll();
+      revealLatestInventoryLine();
       
       // Reproducir sonido de confirmación
       playConfirmSound();
@@ -7319,6 +7326,7 @@ async function renderInventoryView(container) {
             current = await API.sales.addItem(saleId, { source:'inventory', refId: item._id, qty:1, allocations: picked.allocations });
             syncCurrentIntoOpenList();
             await renderAll();
+            revealLatestInventoryLine();
             
             // Mostrar feedback de éxito
             btn.textContent = '✓ Agregado';
@@ -8168,6 +8176,7 @@ async function openPickerInventory(){
         current = await API.sales.addItem(current._id, { source:'inventory', refId: it._id, qty:1, allocations: picked.allocations });
         syncCurrentIntoOpenList();
         await renderAll();
+        revealLatestInventoryLine();
       };
       body.appendChild(tr);
     }
