@@ -2,7 +2,7 @@ import { API } from './api.esm.js';
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from './feature-gating.js';
 import { setupNumberInputsPasteHandler, setupNumberInputPasteHandler } from './number-utils.js';
 import { priceTemplatePickerHtml, oneTimeSaveToggleHtml, bindPriceTemplatePicker, bindSaveToListToggle, isSaveToListEnabled, fillStandardPriceFields, applyLinkedProductUI, normalizeComboProduct } from './priceCreateExtras.js';
-import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261222d';
+import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261222e';
 
 function revealLatestInventoryLine() {
   const rows = document.querySelectorAll('.sale-row-inventory');
@@ -5451,6 +5451,14 @@ async function openDiscountModal(){
 }
 
 // ---------- completar slot abierto con QR ----------
+async function completeSlotWithAllocations(saleId, slotIndex, comboPriceId, slotId, itemId, sku, payload, allocations) {
+  const body = { slotIndex, comboPriceId, slotId, itemId, sku, payload, allocations };
+  if (typeof API.post === 'function') {
+    return API.post(`/api/v1/sales/${saleId}/complete-slot`, body);
+  }
+  return API.sales.completeSlot(saleId, slotIndex, comboPriceId, slotId, itemId, sku, payload, allocations);
+}
+
 async function completeOpenSlotWithQR(saleId, slotIndex, slot) {
   return new Promise((resolve, reject) => {
     // Abrir modal QR similar a openQR pero específico para completar slot
@@ -5669,12 +5677,15 @@ async function completeOpenSlotWithQR(saleId, slotIndex, slot) {
           throw new Error('El slot no tiene comboPriceId. Por favor, recarga la página.');
         }
 
+        if (typeof API.inventory?.saleSources !== 'function') {
+          throw new Error('Cierra esta pestaña y vuelve a abrir Ventas para elegir inversor y compra.');
+        }
         const picked = await pickAllocationsForCode(text, slot.qty || 1);
         if (!picked) {
           resolve(null);
           return;
         }
-        const result = await API.sales.completeSlot(saleId, slotIndex, comboPriceId, String(slot._id || ''), picked.item._id, picked.item.sku, text, picked.allocations);
+        const result = await completeSlotWithAllocations(saleId, slotIndex, comboPriceId, String(slot._id || ''), picked.item._id, picked.item.sku, text, picked.allocations);
         current = result.sale;
         syncCurrentIntoOpenList();
         await renderAll();

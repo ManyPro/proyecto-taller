@@ -906,10 +906,29 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <script src="./assets/js/cache-buster.js"></script>
+  <script>
+    (function () {
+      var pageVersion = '20261222e';
+      window.addEventListener('pageshow', function (event) {
+        if (event.persisted) window.location.reload();
+      });
+      fetch('/version.json?_=' + Date.now(), { cache: 'no-store' })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          var remote = String((data && data.version) || '').trim();
+          if (!remote || remote === pageVersion) return;
+          var url = new URL(window.location.href);
+          if (url.searchParams.get('v') === remote) return;
+          url.searchParams.set('v', remote);
+          window.location.replace(url.toString());
+        })
+        .catch(function () {});
+    })();
+  </script>
+  <script src="./assets/js/cache-buster.js?v=20261222e"></script>
   <link rel="stylesheet" href="assets/styles.css?v=20260406" />
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
-  <script src="./assets/js/config.js?v=20261222d"></script>
+  <script src="./assets/js/config.js?v=20261222e"></script>
 </head>
 <body data-page="ventas">
   <!-- ========== APP HEADER ========== -->
@@ -1812,14 +1831,14 @@
 
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.4/dist/tesseract.min.js"></script>
-  <script src="./assets/js/api.js?v=20261222d"></script>
+  <script src="./assets/js/api.js?v=20261222e"></script>
   <!-- Chart.js para gráficos -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <!-- jsPDF para exportar PDF -->
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
-  <script type="module" src="./assets/js/sales.js?v=20261222d" charset="utf-8"></script>
-  <script type="module" src="./assets/js/app.js?v=20261222d" charset="utf-8"></script>
+  <script type="module" src="./assets/js/sales.js?v=20261222e" charset="utf-8"></script>
+  <script type="module" src="./assets/js/app.js?v=20261222e" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
   
