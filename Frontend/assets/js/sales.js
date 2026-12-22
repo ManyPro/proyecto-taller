@@ -2,6 +2,19 @@ import { API } from './api.esm.js';
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from './feature-gating.js';
 import { setupNumberInputsPasteHandler, setupNumberInputPasteHandler } from './number-utils.js';
 import { priceTemplatePickerHtml, oneTimeSaveToggleHtml, bindPriceTemplatePicker, bindSaveToListToggle, isSaveToListEnabled, fillStandardPriceFields, applyLinkedProductUI, normalizeComboProduct } from './priceCreateExtras.js';
+import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261222c';
+
+async function allocateMissingSaleLines() {
+  if (!current?.items?.length) return true;
+  for (const item of current.items) {
+    if (allocationsCover(item)) continue;
+    const picked = await pickAllocationsForItem(item.refId, item.qty || 1, item.meta?.allocations || []);
+    if (!picked) return false;
+    current = await API.sales.updateItem(current._id, item._id, { qty: item.qty || 1, allocations: picked.allocations });
+  }
+  syncCurrentIntoOpenList();
+  return true;
+}
 
 const $  = (s, r=document)=>r.querySelector(s);
 const clone = (id)=>document.getElementById(id)?.content?.firstElementChild?.cloneNode(true);
@@ -4695,6 +4708,13 @@ async function renderSale(){
       subBadge.style.cssText = `background:${badgeColor};color:white;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:600;margin-right:8px;`;
       subNameCell.appendChild(subBadge);
       subNameCell.appendChild(document.createTextNode(subItem.name || ''));
+      const subSummary = allocationSummary(subItem);
+      if (subSummary) {
+        const note = document.createElement('div');
+        note.style.cssText = 'font-size:11px;opacity:.8;margin-top:2px;';
+        note.textContent = subSummary;
+        subNameCell.appendChild(note);
+      }
       
       const subQty = subTr.querySelector('.qty');
       subQty.value = String(subItem.qty || 1);
@@ -4725,6 +4745,13 @@ async function renderSale(){
       nameCell.textContent = '';
       nameCell.appendChild(badge);
       nameCell.appendChild(document.createTextNode(label));
+      const summary = allocationSummary(it);
+      if (summary) {
+        const note = document.createElement('div');
+        note.style.cssText = 'font-size:11px;opacity:.8;margin-top:2px;';
+        note.textContent = summary;
+        nameCell.appendChild(note);
+      }
       tr.classList.add('sale-row-inventory');
     } else if (sku.startsWith('COMBO-')) {
       // Combo (no debería llegar aquí si está agrupado, pero por si acaso)
@@ -4787,6 +4814,15 @@ async function renderSale(){
       qtyTimeout = setTimeout(async () => {
         const v = Math.max(1, Number(qty.value || 1) || 1);
         await updateSaleAndRender(async () => {
+          if (it.source === 'inventory') {
+            const picked = await pickAllocationsForItem(it.refId, v, it.meta?.allocations || []);
+            if (!picked) {
+              qty.value = String(it.qty || 1);
+              return;
+            }
+            current = await API.sales.updateItem(current._id, it._id, { qty: v, allocations: picked.allocations });
+            return;
+          }
           current = await API.sales.updateItem(current._id, it._id, { qty: v });
         });
       }, 300);
@@ -5622,20 +5658,17 @@ async function completeOpenSlotWithQR(saleId, slotIndex, slot) {
           throw new Error('El slot no tiene comboPriceId. Por favor, recarga la página.');
         }
         
-        let itemId = null;
-        let sku = null;
-        
-        // Si viene payload IT:, lo enviamos como sku (payload completo) para que el backend lo parsee.
-        if (parsed.itemId) itemId = parsed.itemId;
-        if (parsed.sku) sku = parsed.sku;
-        
-        // Asegurar que comboPriceId sea un string (puede venir como ObjectId de MongoDB)
         const comboPriceId = slot.comboPriceId ? String(slot.comboPriceId) : null;
         if (!comboPriceId) {
           throw new Error('El slot no tiene comboPriceId. Por favor, recarga la página.');
         }
-        
-        const result = await API.sales.completeSlot(saleId, slotIndex, comboPriceId, String(slot._id || ''), itemId, sku, text);
+
+        const picked = await pickAllocationsForCode(text, slot.qty || 1);
+        if (!picked) {
+          resolve(null);
+          return;
+        }
+        const result = await API.sales.completeSlot(saleId, slotIndex, comboPriceId, String(slot._id || ''), picked.item._id, picked.item.sku, text, picked.allocations);
         current = result.sale;
         syncCurrentIntoOpenList();
         await renderAll();
@@ -6386,19 +6419,14 @@ function openQR(){
       await ensureCurrentSale();
       const saleId = String(current._id).trim();
       
-      // Si es un QR de inventario (IT:...), usar SIEMPRE el endpoint addByQR
-      // para no perder entryId/inversor/proveedor.
-      if (text.toUpperCase().startsWith('IT:')) {
-        current = await API.sales.addByQR(saleId, text);
-      } else {
-        const parsed = parseInventoryCode(text);
-        if (parsed.itemId){
-          current = await API.sales.addItem(saleId, { source:'inventory', refId: parsed.itemId, qty:1 });
-        } else {
-          const candidate = (parsed.sku || text).toUpperCase();
-          current = await API.sales.addItem(saleId, { source:'inventory', sku:candidate, qty:1 });
-        }
+      // El QR solo identifica el producto. Inversor y compra se eligen después.
+      stop();
+      const picked = await pickAllocationsForCode(text, 1);
+      if (!picked) {
+        if (multiMode) openQR();
+        return;
       }
+      current = await API.sales.addItem(saleId, { source:'inventory', refId: picked.item._id, qty:1, allocations: picked.allocations });
       syncCurrentIntoOpenList();
       await renderAll();
       
@@ -6407,9 +6435,14 @@ function openQR(){
       
       // Mostrar popup de confirmación (dura 1.5 segundos)
       showItemAddedPopup();
+
+      if (multiMode) {
+        openQR();
+        return;
+      }
       
       // Si es modo single, cerrar después de 1.5 segundos (cuando desaparece la notificación)
-      if (!multiMode && !fromManual){ 
+      if (!fromManual){ 
         setTimeout(() => {
           stop(); 
           closeModal();
@@ -7052,6 +7085,10 @@ async function renderPricesView(container, vehicleId) {
               customComboProducts: confirmation.customComboProducts
             });
             syncCurrentIntoOpenList();
+            if (!await allocateMissingSaleLines()) {
+              await renderAll();
+              return;
+            }
             await renderAll();
             
             // Mostrar feedback de éxito
@@ -7273,8 +7310,13 @@ async function renderInventoryView(container) {
               throw new Error('ID de venta inválido. Por favor, crea una nueva venta.');
             }
             
-            console.log('Agregando item de inventario a venta:', { saleId, itemId: item._id });
-            current = await API.sales.addItem(saleId, { source:'inventory', refId: item._id, qty:1 });
+            const picked = await pickAllocationsForItem(item._id, 1);
+            if (!picked) {
+              btn.disabled = false;
+              btn.textContent = originalText;
+              return;
+            }
+            current = await API.sales.addItem(saleId, { source:'inventory', refId: item._id, qty:1, allocations: picked.allocations });
             syncCurrentIntoOpenList();
             await renderAll();
             
@@ -8051,6 +8093,7 @@ async function createPriceFromSale(type, vehicleId, vehicle) {
       // Buscará el precio completo y agregará todos los productos del combo automáticamente
       if (newPrice && newPrice._id) {
         current = await API.sales.addItem(current._id, { source:'price', refId: newPrice._id, qty:1 });
+        if (!await allocateMissingSaleLines()) return;
         syncCurrentIntoOpenList();
         await renderAll();
       }
@@ -8120,7 +8163,9 @@ async function openPickerInventory(){
       tr.querySelector('[data-stock]').textContent = it.stock ?? 0;
       tr.querySelector('[data-price]').textContent = money(it.salePrice||0);
       tr.querySelector('button.add').onclick = async ()=>{
-        current = await API.sales.addItem(current._id, { source:'inventory', refId: it._id, qty:1 });
+        const picked = await pickAllocationsForItem(it._id, 1);
+        if (!picked) return;
+        current = await API.sales.addItem(current._id, { source:'inventory', refId: it._id, qty:1, allocations: picked.allocations });
         syncCurrentIntoOpenList();
         await renderAll();
       };
@@ -8197,6 +8242,10 @@ async function openPickerPrices(){
           customComboProducts: confirmation.customComboProducts
         });
         syncCurrentIntoOpenList();
+        if (!await allocateMissingSaleLines()) {
+          await renderAll();
+          return;
+        }
         await renderAll();
       };
       body.appendChild(tr);
@@ -8365,6 +8414,10 @@ function renderQuoteMini(q){
           if (!payload) return;
           current = await API.sales.addItem(current._id, payload);
           syncCurrentIntoOpenList();
+          if (!await allocateMissingSaleLines()) {
+            await renderAll();
+            return;
+          }
           await renderAll();
           tr.classList.add('added');
           btn.disabled = true;
@@ -8408,6 +8461,10 @@ function renderQuoteMini(q){
       try {
         current = await API.sales.addItemsBatch(current._id, filteredItems);
         syncCurrentIntoOpenList();
+        if (!await allocateMissingSaleLines()) {
+          await renderAll();
+          return;
+        }
         await renderAll();
       } catch (err) {
         alert(err?.message || 'No se pudo agregar items (batch)');
@@ -11775,6 +11832,10 @@ export function initSales(){
 
   document.getElementById('sales-close')?.addEventListener('click', async ()=>{
     if (!current) return;
+    if (!await allocateMissingSaleLines()) {
+      await renderAll();
+      return;
+    }
     openCloseModal();
   });
   

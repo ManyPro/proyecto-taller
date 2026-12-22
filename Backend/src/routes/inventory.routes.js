@@ -15,6 +15,7 @@ import {
   addItemStock,
   addItemsStockBulk,
   getItemStockEntries,
+  getSaleStockSources,
   deleteItemStockEntry,
   syncStockEntries,
   bulkPublishItems,
@@ -34,6 +35,7 @@ router.delete('/vehicle-intakes/:id', deleteVehicleIntake);
 router.post('/vehicle-intakes/:id/recalc', recalcIntakePrices);
 
 router.get('/items', listItems);
+router.get('/sale-sources', getSaleStockSources);
 router.get('/items/:id', getItem);
 router.post('/items', createItem);
 router.put('/items/:id', updateItem);
