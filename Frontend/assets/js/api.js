@@ -378,7 +378,8 @@ const API = {
     itemsList: async (params = {}) => {
       const r = await http.get(`/api/v1/inventory/items${toQuery(params)}`);
       return Array.isArray(r) ? r : (r.items || r.data || []);
-    }
+    },
+    saleSources: (query = '') => http.get(`/api/v1/inventory/sale-sources${query ? `?${query}` : ''}`)
   },
 
   // --- Ventas ---
@@ -429,8 +430,8 @@ const API = {
     addByQR: (saleId, payload) =>
       http.post(`/api/v1/sales/addByQR`, { saleId, payload }),
 
-    completeSlot: (id, slotIndex, comboPriceId, slotId, itemId, sku, payload = null) =>
-      http.post(`/api/v1/sales/${id}/complete-slot`, { slotIndex, comboPriceId, slotId, itemId, sku, payload }),
+    completeSlot: (id, slotIndex, comboPriceId, slotId, itemId, sku, payload = null, allocations = null) =>
+      http.post(`/api/v1/sales/${id}/complete-slot`, { slotIndex, comboPriceId, slotId, itemId, sku, payload, allocations }),
 
     list: (params = {}) => http.get(`/api/v1/sales${toQuery(params)}`),
     summary: (params = {}) => http.get(`/api/v1/sales/summary${toQuery(params)}`),

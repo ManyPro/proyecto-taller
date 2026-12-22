@@ -20,8 +20,8 @@ import { publish } from '../lib/live.js';
 import { createDateRange } from '../lib/dateTime.js';
 import { logger } from '../lib/logger.js';
 import { getAllSharedCompanyIds as getAllSharedCompanyIdsHelper } from '../lib/sharedDatabase.js';
-import { orderStockEntriesForSaleItem, getSaleItemQrHints } from '../lib/stockEntrySelection.js';
 import { parseInventoryQrPayload } from '../lib/inventoryQr.js';
+import { allocationsCoverQty, buildSaleAllocations, findItemForSaleCode, listSaleStockSources } from '../lib/saleStockSources.js';
 import { prepareSalePaymentMethods, assertCreditHouses, creditReceivableFields, salePaymentMethodsChanged, isCreditMethod } from '../lib/salePaymentMethods.js';
 
 // Helpers
@@ -632,6 +632,15 @@ export const addItem = async (req, res) => {
 
     const q = asNum(qty) || 1;
     const up = Number.isFinite(Number(unitPrice)) ? Number(unitPrice) : asNum(it.salePrice);
+    let meta = {};
+    if (Array.isArray(req.body?.allocations) && req.body.allocations.length) {
+      try {
+        const allocations = await buildSaleAllocations(it, q, req.body.allocations);
+        meta = { allocations, stockAllocated: true };
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+    }
 
     itemData = {
       source: 'inventory',
@@ -640,7 +649,8 @@ export const addItem = async (req, res) => {
       name: it.name || it.sku,
       qty: q,
       unitPrice: up,
-      total: Math.round(q * up)
+      total: Math.round(q * up),
+      meta
     };
   } else if (src === 'price') {
     if (refId) {
@@ -1249,6 +1259,21 @@ export const updateItem = async (req, res) => {
   if (sale.status === 'draft') {
     if (qty != null && Number.isFinite(Number(qty))) it.qty = asNum(qty);
     if (unitPrice != null && Number.isFinite(Number(unitPrice))) it.unitPrice = asNum(unitPrice);
+    if (String(it.source) === 'inventory' && req.body?.allocations) {
+      const itemCompanyFilter = await getItemQueryCompanyFilter(req);
+      const target = it.refId
+        ? await Item.findOne({ _id: it.refId, companyId: itemCompanyFilter })
+        : await Item.findOne({ sku: String(it.sku || '').trim().toUpperCase().replace(/^CP-/, ''), companyId: itemCompanyFilter });
+      if (!target) return res.status(404).json({ error: 'Item not found' });
+      try {
+        const allocations = await buildSaleAllocations(target, it.qty, req.body.allocations);
+        it.meta = { ...(it.meta || {}), allocations, stockAllocated: true };
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+    } else if (String(it.source) === 'inventory' && qty != null && !allocationsCoverQty(it.meta, it.qty)) {
+      it.meta = { ...(it.meta || {}), allocations: [], stockAllocated: false };
+    }
   }
   
   // Permitir actualizar el nombre en cualquier estado (solo para esta venta, no afecta inventario/precio)
@@ -1851,17 +1876,12 @@ export const closeSale = async (req, res) => {
             // 2. O si el precio actual no coincide con el realPrice Y el realPrice viene del slot (estimatedPrice)
             // NO actualizar si estimatedPrice es 0 - debe mantenerse en 0
             for (const foundItem of matchingItems) {
-              if (slotQrMeta) {
-                const hasAnyHint = !!(foundItem?.meta?.entryId || foundItem?.meta?.investorId || foundItem?.meta?.supplierId);
-                if (!hasAnyHint) {
-                  foundItem.meta = {
-                    ...(foundItem.meta || {}),
-                    ...(slotQrMeta.entryId ? { entryId: String(slotQrMeta.entryId) } : {}),
-                    ...(slotQrMeta.investorId ? { investorId: String(slotQrMeta.investorId) } : {}),
-                    ...(slotQrMeta.supplierId ? { supplierId: String(slotQrMeta.supplierId) } : {}),
-                    ...(slotQrMeta.purchaseId ? { purchaseId: String(slotQrMeta.purchaseId) } : {})
-                  };
-                }
+              if (slotQrMeta?.allocations && !allocationsCoverQty(foundItem.meta, foundItem.qty || slot.qty || 1)) {
+                foundItem.meta = {
+                  ...(foundItem.meta || {}),
+                  allocations: slotQrMeta.allocations,
+                  stockAllocated: true
+                };
               }
               // Si el slot tiene estimatedPrice definido (incluso si es 0), usar ese valor
               if (slot.estimatedPrice !== undefined && slot.estimatedPrice !== null) {
@@ -1968,170 +1988,33 @@ export const closeSale = async (req, res) => {
           throw new Error(`Stock insuficiente para ${target.sku || target.name}. Requerido: ${q}`);
         }
 
-        // Descontar primero usando FIFO sobre las StockEntries (si existen).
-        const stockCompanyFilter = itemCompanyFilter;
+        // Descontar exactamente las compras elegidas en la venta.
         let remainingQty = q;
-        const stockEntries = await StockEntry.find({
-          companyId: target.companyId,
-          itemId: target._id,
-          qty: { $gt: 0 }
-        })
-        .sort({ entryDate: 1, _id: 1 }) // FIFO: más antiguos primero
-        .session(session);
-
         const stockEntriesUsed = [];
-        
-        // Si hay StockEntries, descontar.
-        // Importante: si el item viene de QR con meta.entryId, priorizar esa entrada para
-        // respetar el inversor/proveedor del sticker escaneado.
-        if (stockEntries.length > 0) {
-          let hints = getSaleItemQrHints(it.meta);
-          const isOpenSlotLine = !!it?.meta?.openSlot;
-          const hasInvestorEntries = stockEntries.some(e => !!e?.investorId);
-          const hasGeneralEntries = stockEntries.some(e => !e?.investorId);
-          const investorEntries = stockEntries.filter(e => !!e?.investorId);
-          const uniqueInvestorIds = [...new Set(investorEntries.map(e => String(e.investorId)).filter(Boolean))];
-
-          // Si viene QR con entryId/investorId, validar consistencia estricta.
-          // Esto evita asignar por error a otro inversor cuando el mismo SKU existe en varios inversores.
-          if (hints.entryId) {
-            const entryByHint = stockEntries.find(e => String(e._id) === String(hints.entryId));
-            if (!entryByHint) {
-              throw new Error(`El QR del item "${it.name || it.sku}" no coincide con una entrada activa de stock (entryId). Reescanea el QR correcto.`);
-            }
-            if (hints.investorId) {
-              const entryInvestorId = entryByHint?.investorId ? String(entryByHint.investorId) : null;
-              if (!entryInvestorId || entryInvestorId !== String(hints.investorId)) {
-                throw new Error(`El QR del item "${it.name || it.sku}" no coincide con el inversor de la entrada (entryId/investorId).`);
-              }
-            }
-          } else if (hints.investorId) {
-            const investorMatch = stockEntries.some(e => e?.investorId && String(e.investorId) === String(hints.investorId));
-            if (!investorMatch) {
-              throw new Error(`El QR del item "${it.name || it.sku}" trae un inversor que no tiene stock disponible para este producto.`);
-            }
+        if (!allocationsCoverQty(it.meta, q)) {
+          throw new Error(`Elige inversor y compra para "${it.name || it.sku}" antes de cerrar.`);
+        }
+        for (const alloc of it.meta.allocations) {
+          const entry = await StockEntry.findOne({
+            _id: alloc.entryId,
+            companyId: target.companyId,
+            itemId: target._id
+          }).session(session);
+          const qtyToDeduct = Math.round(Number(alloc.qty) || 0);
+          if (!entry || Number(entry.qty) < qtyToDeduct) {
+            throw new Error(`La compra elegida para "${it.name || it.sku}" ya no tiene ${qtyToDeduct} unidad(es). Vuelve a elegir inversor y compra.`);
           }
-
-          // Recuperación fuerte para combos:
-          // 1) intentar rehidratar hints desde openSlots.completedMeta si la línea no los tiene.
-          if (isOpenSlotLine && !hints.hasAny) {
-            const slotRef = it?.meta?.openSlot || {};
-            const slotMatch = (sale.openSlots || []).find(s =>
-              (slotRef?.slotId && String(s?._id || '') === String(slotRef.slotId))
-              || (
-                String(s?.comboPriceId || '') === String(slotRef?.comboPriceId || '') &&
-                Number(s?.slotIndex) === Number(slotRef?.slotIndex)
-              )
-            );
-            const slotMeta = slotMatch?.completedMeta && typeof slotMatch.completedMeta === 'object'
-              ? slotMatch.completedMeta
-              : null;
-            if (slotMeta && (slotMeta.entryId || slotMeta.investorId || slotMeta.supplierId || slotMeta.purchaseId)) {
-              it.meta = {
-                ...(it.meta || {}),
-                ...(slotMeta.entryId ? { entryId: String(slotMeta.entryId) } : {}),
-                ...(slotMeta.investorId ? { investorId: String(slotMeta.investorId) } : {}),
-                ...(slotMeta.supplierId ? { supplierId: String(slotMeta.supplierId) } : {}),
-                ...(slotMeta.purchaseId ? { purchaseId: String(slotMeta.purchaseId) } : {})
-              };
-              hints = getSaleItemQrHints(it.meta);
-            }
-          }
-          // Protección crítica para slots abiertos:
-          // si no existe stock general y sí de inversor, exigir QR con hints para
-          // evitar descuentos erróneos o pérdida de trazabilidad.
-          // Si no hay hints pero hay un único INVERSOR posible (sin stock general),
-          // autoasignar ese inversor para no romper el flujo por pérdida de meta en combos legacy.
-          // Si hay más de un inversor posible, se bloquea por ambigüedad.
-          if (isOpenSlotLine && !hints.hasAny && hasInvestorEntries && !hasGeneralEntries) {
-            if (uniqueInvestorIds.length === 1) {
-              const onlyInvestorId = uniqueInvestorIds[0];
-              const only = investorEntries.find(e => String(e.investorId) === onlyInvestorId);
-              it.meta = {
-                ...(it.meta || {}),
-                investorId: String(onlyInvestorId),
-                ...(only?.supplierId ? { supplierId: String(only.supplierId) } : {}),
-                ...(only?.purchaseId ? { purchaseId: String(only.purchaseId) } : {})
-              };
-              hints = getSaleItemQrHints(it.meta);
-            }
-          }
-          if (isOpenSlotLine && !hints.hasAny && hasInvestorEntries && !hasGeneralEntries) {
-            throw new Error(`Slot abierto "${it.name || it.sku}" requiere QR del item (entryId/investorId) para cerrar. Reescanea el QR del producto del inversor.`);
-          }
-          // Protección global:
-          // si una línea viene de QR de inventario y no tiene hints, no permitir cerrar
-          // cuando hay stock de inversor para evitar consumir stock general por error.
-          const isInventoryQrLine = !!it?.meta?.qrScanned && String(it?.meta?.qrKind || '') === 'inventory';
-          if (isInventoryQrLine && !hints.hasAny && hasInvestorEntries) {
-            throw new Error(`El QR del item "${it.name || it.sku}" llegó sin datos de entrada/inversor. Reescanea el sticker para descontar el stock correcto.`);
-          }
-          // Si no hay stock general y solo hay stock de inversor, nunca dejar pasar sin hints:
-          // autoasignar si hay un único inversor posible; bloquear si es ambiguo.
-          if (!hints.hasAny && hasInvestorEntries && !hasGeneralEntries) {
-            if (uniqueInvestorIds.length === 1) {
-              const onlyInvestorId = uniqueInvestorIds[0];
-              const only = investorEntries.find(e => String(e.investorId) === onlyInvestorId);
-              it.meta = {
-                ...(it.meta || {}),
-                investorId: String(onlyInvestorId),
-                ...(only?._id ? { entryId: String(only._id) } : {}),
-                ...(only?.supplierId ? { supplierId: String(only.supplierId) } : {}),
-                ...(only?.purchaseId ? { purchaseId: String(only.purchaseId) } : {})
-              };
-              hints = getSaleItemQrHints(it.meta);
-            } else {
-              throw new Error(`El item "${it.name || it.sku}" solo tiene stock de inversor y falta QR con entryId/investorId. Reescanea el QR correcto.`);
-            }
-          }
-          const relevantEntries = hints.hasAny
-            ? stockEntries
-            : stockEntries.filter(e => !e?.investorId); // sin QR: NO tocar stock de inversor
-
-          const { preferred, ordered } = orderStockEntriesForSaleItem(relevantEntries, it.meta);
-          let fifoEntries = ordered;
-
-          // Deduct first from the QR-linked entry (if present and available)
-          if (preferred) {
-              const qtyToDeduct = Math.min(remainingQty, preferred.qty);
-              preferred.qty -= qtyToDeduct;
-              remainingQty -= qtyToDeduct;
-              
-              stockEntriesUsed.push({
-                entryId: preferred._id,
-                qty: qtyToDeduct,
-                vehicleIntakeId: preferred.vehicleIntakeId,
-                investorId: preferred.investorId || null,
-                purchaseId: preferred.purchaseId || null,
-                supplierId: preferred.supplierId || null
-              });
-              if (preferred.qty < 0) preferred.qty = 0;
-              // NO borrar StockEntry (puede estar referenciado por InvestmentItem / trazabilidad)
-              await preferred.save({ session });
-              
-              // Remove preferred from FIFO list to avoid double-processing
-              fifoEntries = fifoEntries.filter(e => String(e._id) !== String(preferred._id));
-          }
-          
-          for (const entry of fifoEntries) {
-            if (remainingQty <= 0) break;
-            
-            const qtyToDeduct = Math.min(remainingQty, entry.qty);
-            entry.qty -= qtyToDeduct;
-            remainingQty -= qtyToDeduct;
-            
-            stockEntriesUsed.push({
-              entryId: entry._id,
-              qty: qtyToDeduct,
-              vehicleIntakeId: entry.vehicleIntakeId,
-              investorId: entry.investorId || null,
-              purchaseId: entry.purchaseId || null,
-              supplierId: entry.supplierId || null
-            });
-            if (entry.qty < 0) entry.qty = 0;
-            // NO borrar StockEntry (puede estar referenciado por InvestmentItem / trazabilidad)
-            await entry.save({ session });
-          }
+          entry.qty -= qtyToDeduct;
+          remainingQty -= qtyToDeduct;
+          stockEntriesUsed.push({
+            entryId: entry._id,
+            qty: qtyToDeduct,
+            vehicleIntakeId: entry.vehicleIntakeId,
+            investorId: entry.investorId || null,
+            purchaseId: entry.purchaseId || null,
+            supplierId: entry.supplierId || null
+          });
+          await entry.save({ session });
         }
 
         // Acumular resumen de descuento para popup de cierre (inventario general vs inversor)
@@ -3575,7 +3458,7 @@ export const deleteSalesBulk = async (req, res) => {
 // ===== Completar slot abierto mediante QR =====
 export const completeOpenSlot = async (req, res) => {
   const { id } = req.params; // saleId
-  const { slotIndex, comboPriceId, slotId, itemId: rawItemId, sku: rawSku, payload } = req.body || {};
+  const { slotIndex, comboPriceId, slotId, itemId: rawItemId, sku: rawSku, payload, allocations: rawAllocations } = req.body || {};
   
   if (slotIndex === undefined || slotIndex === null) {
     return res.status(400).json({ error: 'slotIndex requerido' });
@@ -3593,7 +3476,6 @@ export const completeOpenSlot = async (req, res) => {
   const maybePayload = (typeof payload === 'string' && payload.trim())
     ? payload.trim()
     : ((typeof rawSku === 'string' && rawSku.trim().toUpperCase().startsWith('IT:')) ? rawSku.trim() : null);
-  const looksLikeInventoryQr = !!(maybePayload && maybePayload.toUpperCase().startsWith('IT:'));
   if (maybePayload && maybePayload.toUpperCase().startsWith('IT:')) {
     const parsed = parseInventoryQrPayload(maybePayload);
     if (parsed?.itemId) itemId = parsed.itemId;
@@ -3643,8 +3525,8 @@ export const completeOpenSlot = async (req, res) => {
     slotIndex,
     ...(slot?._id ? { slotId: String(slot._id) } : {})
   };
-  const hasQrTrace = !!(qrMeta?.entryId || qrMeta?.investorId || qrMeta?.supplierId || qrMeta?.purchaseId);
-  if (slot.completed && !hasQrTrace) {
+  const canReassignCompletedSlot = !!(Array.isArray(rawAllocations) && rawAllocations.length && (itemId || sku || maybePayload));
+  if (slot.completed && !canReassignCompletedSlot) {
     return res.status(400).json({ error: 'Este slot ya está completado' });
   }
   
@@ -3656,6 +3538,14 @@ export const completeOpenSlot = async (req, res) => {
   } else if (sku) {
     item = await Item.findOne({ sku: String(sku).trim().toUpperCase(), companyId: itemCompanyFilter });
   }
+  if (!item && (maybePayload || sku || itemId)) {
+    item = await findItemForSaleCode({
+      companyFilter: itemCompanyFilter,
+      code: maybePayload || sku,
+      itemId,
+      sku: sku && !String(sku).toUpperCase().startsWith('IT:') ? sku : ''
+    });
+  }
   
   // Si no hay itemId ni sku, se permite completar el slot usando solo el nombre placeholder
   // Esto permite "omitir" el escaneo de QR y usar el nombre del slot directamente
@@ -3665,74 +3555,16 @@ export const completeOpenSlot = async (req, res) => {
     return res.status(404).json({ error: 'Item del inventario no encontrado' });
   }
 
-  // Robustez para slots abiertos:
-  // Si no viene meta QR para un item con stock de inversores, resolver aquí (no esperar al cierre).
-  // - Si hay una sola entrada de inversor posible y no hay general: autoasignar hints.
-  // - Si hay múltiples inversores posibles y no hay general: bloquear por ambigüedad y exigir QR.
-  if (item && !qrMeta) {
-    const activeEntries = await StockEntry.find({
-      companyId: item.companyId,
-      itemId: item._id,
-      qty: { $gt: 0 }
-    }).sort({ entryDate: 1, _id: 1 }).lean();
-    if (activeEntries.length > 0) {
-      const invEntries = activeEntries.filter(e => !!e?.investorId);
-      const hasGeneral = activeEntries.some(e => !e?.investorId);
-      if (invEntries.length > 0 && !hasGeneral) {
-        const uniqueInvIds = [...new Set(invEntries.map(e => String(e.investorId)).filter(Boolean))];
-        if (uniqueInvIds.length === 1) {
-          const first = invEntries[0];
-          qrMeta = {
-            entryId: String(first._id),
-            investorId: String(first.investorId),
-            ...(first.supplierId ? { supplierId: String(first.supplierId) } : {}),
-            ...(first.purchaseId ? { purchaseId: String(first.purchaseId) } : {})
-          };
-        } else {
-          return res.status(400).json({
-            error: looksLikeInventoryQr
-              ? `El QR leído para el slot "${slot.slotName}" está incompleto o ambiguo. Reescanéalo hasta que capture entryId/investorId.`
-              : `El slot "${slot.slotName}" tiene stock de múltiples inversores para este item. Escanea el QR específico (entryId/investorId).`
-          });
-        }
-      }
+  // El QR solo identifica el producto. La compra y el inversor se eligen en la venta.
+  qrMeta = null;
+  let slotAllocations = null;
+  if (item) {
+    try {
+      slotAllocations = await buildSaleAllocations(item, slot.qty || 1, rawAllocations);
+    } catch (err) {
+      return res.status(err.status || 400).json({ error: err.message });
     }
-  }
-
-  // Si tenemos entryId desde QR, validar que la StockEntry existe y tiene stock disponible.
-  if (item && qrMeta?.entryId && mongoose.Types.ObjectId.isValid(String(qrMeta.entryId))) {
-    let stockEntry = await StockEntry.findOne({
-      _id: qrMeta.entryId,
-      companyId: item.companyId,
-      itemId: item._id,
-      qty: { $gt: 0 }
-    });
-    if (!stockEntry) {
-      // QR general legacy: si el entryId leído ya no tiene stock, pero existe stock general
-      // del mismo item, permitir continuar usando una entrada general activa (FIFO).
-      const hasInvestorHint = !!qrMeta?.investorId;
-      if (!hasInvestorHint) {
-        const fallbackGeneral = await StockEntry.findOne({
-          companyId: item.companyId,
-          itemId: item._id,
-          investorId: null,
-          qty: { $gt: 0 }
-        }).sort({ entryDate: 1, _id: 1 });
-        if (fallbackGeneral) {
-          qrMeta = {
-            ...(qrMeta || {}),
-            entryId: String(fallbackGeneral._id),
-            ...(fallbackGeneral.supplierId ? { supplierId: String(fallbackGeneral.supplierId) } : {}),
-            ...(fallbackGeneral.purchaseId ? { purchaseId: String(fallbackGeneral.purchaseId) } : {})
-          };
-          stockEntry = fallbackGeneral;
-        } else {
-          return res.status(404).json({ error: 'StockEntry no encontrado o sin stock disponible' });
-        }
-      } else {
-        return res.status(404).json({ error: 'StockEntry no encontrado o sin stock disponible' });
-      }
-    }
+    qrMeta = { allocations: slotAllocations, stockAllocated: true };
   }
   
   // Completar el slot
@@ -4080,47 +3912,22 @@ export const addByQR = async (req, res) => {
   const s = String(payload || '').trim();
 
   if (s.toUpperCase().startsWith('IT:')) {
-    const parsed = parseInventoryQrPayload(s);
-    if (parsed?.itemId) {
-      // CRÍTICO: Buscar items en ambos companyId si hay base compartida (se comparte TODA la data)
-      const itemCompanyFilter = await getItemQueryCompanyFilter(req);
-      const it = await Item.findOne({ _id: parsed.itemId, companyId: itemCompanyFilter });
-      if (!it) return res.status(404).json({ error: 'Item not found for QR' });
-
-      // Si hay entryId, validar que existe y tiene stock disponible
-      if (parsed.entryId && mongoose.Types.ObjectId.isValid(parsed.entryId)) {
-        let stockEntry = await StockEntry.findOne({
-          _id: parsed.entryId,
-          companyId: it.companyId,
-          itemId: it._id,
-          qty: { $gt: 0 }
-        });
-        if (!stockEntry) {
-          // QR general legacy: permitir fallback a entrada general activa del mismo item.
-          const hasInvestorHint = !!parsed.investorId;
-          if (!hasInvestorHint) {
-            const fallbackGeneral = await StockEntry.findOne({
-              companyId: it.companyId,
-              itemId: it._id,
-              investorId: null,
-              qty: { $gt: 0 }
-            }).sort({ entryDate: 1, _id: 1 });
-            if (fallbackGeneral) {
-              stockEntry = fallbackGeneral;
-              parsed.entryId = String(fallbackGeneral._id);
-              if (fallbackGeneral.supplierId) parsed.supplierId = String(fallbackGeneral.supplierId);
-              if (fallbackGeneral.purchaseId) parsed.purchaseId = String(fallbackGeneral.purchaseId);
-            } else {
-              return res.status(404).json({ error: 'StockEntry no encontrado o sin stock disponible' });
-            }
-          } else {
-            return res.status(404).json({ error: 'StockEntry no encontrado o sin stock disponible' });
-          }
-        }
-        // Guardar entryId en meta para trazabilidad
-      }
-
+    const itemCompanyFilter = await getItemQueryCompanyFilter(req);
+    const it = await findItemForSaleCode({ companyFilter: itemCompanyFilter, code: s });
+    if (it) {
       const q = 1;
+      let allocations;
+      try {
+        allocations = await buildSaleAllocations(it, q, req.body?.allocations);
+      } catch (err) {
+        const sources = await listSaleStockSources(it);
+        return res.status(409).json({
+          error: err.message,
+          code: 'NEEDS_STOCK_ALLOCATION',
+          item: { _id: String(it._id), sku: it.sku, name: it.name, stock: it.stock || 0, salePrice: it.salePrice || 0 },
+          sources
+        });
+      }
       const up = asNum(it.salePrice);
       const saleItem = {
         source: 'inventory',
@@ -4132,32 +3939,12 @@ export const addByQR = async (req, res) => {
         total: Math.round(q * up),
         meta: {
           qrScanned: true,
-          qrKind: 'inventory'
+          qrKind: 'inventory',
+          allocations,
+          stockAllocated: true
         }
       };
 
-      // Si parece QR extendido pero no trae hints parseables, bloquear para evitar
-      // pérdida de trazabilidad (descuento en stock equivocado).
-      const qrParts = s.split(':').map(p => String(p || '').trim()).filter(Boolean);
-      const hasQrHints = !!(parsed.entryId || parsed.supplierId || parsed.investorId || parsed.purchaseId);
-      if (!hasQrHints && qrParts.length >= 6) {
-        return res.status(400).json({
-          error: 'QR incompleto o ambiguo. Reescanea el sticker del item para incluir entrada/inversor.'
-        });
-      }
-      
-      // Agregar entryId al meta si está presente
-      // Guardar también supplierId/investorId/purchaseId del QR para trazabilidad (y debug).
-      if (parsed.entryId || parsed.supplierId || parsed.investorId || parsed.purchaseId) {
-        saleItem.meta = {
-          ...(saleItem.meta || {}),
-          ...(parsed.entryId ? { entryId: parsed.entryId } : {}),
-          ...(parsed.supplierId ? { supplierId: parsed.supplierId } : {}),
-          ...(parsed.investorId ? { investorId: parsed.investorId } : {}),
-          ...(parsed.purchaseId ? { purchaseId: parsed.purchaseId } : {})
-        };
-      }
-      
       sale.items.push(saleItem);
       computeTotals(sale);
       await sale.save();
@@ -4173,6 +3960,18 @@ export const addByQR = async (req, res) => {
   if (!it) return res.status(404).json({ error: 'SKU not found' });
 
   const q = 1;
+  let allocations;
+  try {
+    allocations = await buildSaleAllocations(it, q, req.body?.allocations);
+  } catch (err) {
+    const sources = await listSaleStockSources(it);
+    return res.status(409).json({
+      error: err.message,
+      code: 'NEEDS_STOCK_ALLOCATION',
+      item: { _id: String(it._id), sku: it.sku, name: it.name, stock: it.stock || 0, salePrice: it.salePrice || 0 },
+      sources
+    });
+  }
   const up = asNum(it.salePrice);
   sale.items.push({
     source: 'inventory',
@@ -4181,7 +3980,8 @@ export const addByQR = async (req, res) => {
     name: it.name || it.sku,
     qty: q,
     unitPrice: up,
-    total: Math.round(q * up)
+    total: Math.round(q * up),
+    meta: { allocations, stockAllocated: true }
   });
   computeTotals(sale);
   await sale.save();

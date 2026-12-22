@@ -11,6 +11,7 @@ import Investor from "../models/Investor.js";
 import InvestmentItem from "../models/InvestmentItem.js";
 import Purchase from "../models/Purchase.js";
 import { checkLowStockAndNotify, checkLowStockForMany } from "../lib/stockAlerts.js";
+import { findItemForSaleCode, listSaleStockSources } from "../lib/saleStockSources.js";
 import { logger } from "../lib/logger.js";
 import xlsx from 'xlsx';
 import multer from 'multer';
@@ -1864,4 +1865,38 @@ export const bulkPublishItems = async (req, res) => {
   try { await Notification.create({ companyId: req.companyId, type: action === 'publish' ? 'items.published.bulk' : 'items.unpublished.bulk', data: { action, matched, modified } }); } catch {}
 
   res.json({ action, matched, modified });
+};
+
+function saleItemCompanyFilter(req) {
+  const originalCompanyId = req.originalCompanyId || req.company?.id;
+  const effectiveCompanyId = req.companyId;
+  if (originalCompanyId && effectiveCompanyId && String(originalCompanyId) !== String(effectiveCompanyId)) {
+    return { $in: [originalCompanyId, effectiveCompanyId] };
+  }
+  return effectiveCompanyId || originalCompanyId;
+}
+
+export const getSaleStockSources = async (req, res) => {
+  try {
+    const item = await findItemForSaleCode({
+      companyFilter: saleItemCompanyFilter(req),
+      code: req.query.code,
+      itemId: req.query.itemId,
+      sku: req.query.sku
+    });
+    if (!item) return res.status(404).json({ error: 'No se encontró el producto de ese código' });
+    const sources = await listSaleStockSources(item);
+    res.json({
+      item: {
+        _id: String(item._id),
+        sku: item.sku,
+        name: item.name,
+        stock: item.stock || 0,
+        salePrice: item.salePrice || 0
+      },
+      sources
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'No se pudieron leer las compras del producto', message: err.message });
+  }
 };
