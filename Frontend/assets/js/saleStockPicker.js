@@ -17,18 +17,21 @@ export function allocationsCover(item) {
 export function allocationSummary(item) {
   const rows = Array.isArray(item?.meta?.allocations) ? item.meta.allocations : [];
   if (!rows.length) return '';
-  return rows.map((row) => {
+  const summary = rows.map((row) => {
     const who = row.investorName || 'Inventario general';
     const when = formatDate(row.purchaseDate);
     return `${who}${when ? ' · ' + when : ''}: ${row.qty}`;
   }).join(' · ');
+  return item?.meta?.stockDeducted ? `${summary} · Descontado, parcialmente` : summary;
 }
 
-export async function loadSaleStockSources({ code = '', itemId = '', sku = '' } = {}) {
+export async function loadSaleStockSources({ code = '', itemId = '', sku = '', saleId = '', saleItemId = '' } = {}) {
   const params = new URLSearchParams();
   if (code) params.set('code', code);
   if (itemId) params.set('itemId', itemId);
   if (sku) params.set('sku', sku);
+  if (saleId) params.set('saleId', saleId);
+  if (saleItemId) params.set('saleItemId', saleItemId);
   return API.inventory.saleSources(params.toString());
 }
 
@@ -122,8 +125,8 @@ export function chooseStockAllocations({ item, sources, qty, currentAllocations 
   });
 }
 
-export async function pickAllocationsForCode(code, qty, currentAllocations = []) {
-  const data = await loadSaleStockSources({ code });
+export async function pickAllocationsForCode(code, qty, currentAllocations = [], context = {}) {
+  const data = await loadSaleStockSources({ code, ...context });
   return chooseStockAllocations({
     item: data.item,
     sources: data.sources || [],
@@ -132,8 +135,8 @@ export async function pickAllocationsForCode(code, qty, currentAllocations = [])
   }).then((allocations) => allocations ? { item: data.item, allocations } : null);
 }
 
-export async function pickAllocationsForItem(itemId, qty, currentAllocations = []) {
-  const data = await loadSaleStockSources({ itemId });
+export async function pickAllocationsForItem(itemId, qty, currentAllocations = [], context = {}) {
+  const data = await loadSaleStockSources({ itemId, ...context });
   const allocations = await chooseStockAllocations({
     item: data.item,
     sources: data.sources || [],

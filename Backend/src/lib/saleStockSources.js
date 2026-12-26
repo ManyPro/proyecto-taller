@@ -53,11 +53,11 @@ function purchaseDateOf(entry) {
   return entry?.entryDate || null;
 }
 
-export async function listSaleStockSources(item) {
+export async function listSaleStockSources(item, context = {}) {
   let entries = await StockEntry.find({
     companyId: item.companyId,
     itemId: item._id,
-    qty: { $gt: 0 }
+    qty: { $gte: 0 }
   })
     .populate('investorId', 'name')
     .populate({
@@ -67,7 +67,16 @@ export async function listSaleStockSources(item) {
     })
     .sort({ entryDate: 1, _id: 1 });
 
-  entries = entries.filter((entry) => Number(entry.qty) > 0);
+  const { undeductedHolds, deductedHoldForLine } = await import('./saleStockHold.js');
+  const heldElsewhere = await undeductedHolds(item, context);
+  const heldHere = await deductedHoldForLine(item, context.saleId, context.saleItemId);
+  entries = entries
+    .map((entry) => {
+      const available = Math.max(0, (Number(entry.qty) || 0) - (heldElsewhere.get(String(entry._id)) || 0));
+      entry.availableQty = available + (heldHere.get(String(entry._id)) || 0);
+      return entry;
+    })
+    .filter((entry) => Number(entry.availableQty) > 0);
 
   if (entries.length === 0 && Number(item.stock) > 0) {
     const created = await StockEntry.create({
@@ -87,7 +96,7 @@ export async function listSaleStockSources(item) {
     const purchaseDate = purchaseDateOf(entry);
     return {
       entryId: String(entry._id),
-      qty: Number(entry.qty) || 0,
+      qty: Number(entry.availableQty ?? entry.qty) || 0,
       investorId: investorId ? String(investorId) : null,
       investorName: investorName || 'Inventario general',
       general: !investorId,
@@ -115,7 +124,7 @@ export function allocationsCoverQty(meta, qty) {
   return allocations.length > 0 && total === Math.round(Number(qty) || 0);
 }
 
-export async function buildSaleAllocations(item, qty, rawAllocations) {
+export async function buildSaleAllocations(item, qty, rawAllocations, context = {}) {
   const needed = Math.round(Number(qty) || 0);
   const allocations = normalizeAllocations(rawAllocations);
   const total = allocations.reduce((sum, row) => sum + row.qty, 0);
@@ -138,7 +147,9 @@ export async function buildSaleAllocations(item, qty, rawAllocations) {
         select: 'purchaseDate investorId',
         populate: { path: 'investorId', select: 'name' }
       });
-    if (!entry || Number(entry.qty) < row.qty) {
+    const { availableEntryQty } = await import('./saleStockHold.js');
+    const available = entry ? await availableEntryQty(item, entry, context) : 0;
+    if (!entry || available < row.qty) {
       const err = new Error(`La compra elegida para ${item.sku || item.name} ya no tiene ${row.qty} unidad(es). Vuelve a elegir.`);
       err.status = 400;
       throw err;
