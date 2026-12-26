@@ -1885,7 +1885,10 @@ export const getSaleStockSources = async (req, res) => {
       sku: req.query.sku
     });
     if (!item) return res.status(404).json({ error: 'No se encontró el producto de ese código' });
-    const sources = await listSaleStockSources(item);
+    const sources = await listSaleStockSources(item, {
+      saleId: req.query.saleId,
+      saleItemId: req.query.saleItemId
+    });
     res.json({
       item: {
         _id: String(item._id),
