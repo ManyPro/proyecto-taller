@@ -58,11 +58,11 @@
   // Cache busting: Actualizar este número cuando se desplieguen cambios
   // Formato: YYYYMMDDHHMM (año, mes, día, hora, minuto)
   // Ejemplo: 202501141430 = 14 de enero de 2025, 14:30
-  window.APP_VERSION = window.APP_VERSION || '20261222d';
+  window.APP_VERSION = window.APP_VERSION || '20261226a';
 
   // Si hay una versión nueva publicada, recargar para no quedarse con archivos viejos en el celular.
-  try {
-    const versionKey = 'taller.appVersion';
+  const versionKey = 'taller.appVersion';
+  const reloadIfStale = () => {
     fetch('/version.json?_=' + Date.now(), { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -87,6 +87,12 @@
         localStorage.setItem(versionKey, remote);
       })
       .catch(() => {});
+  };
+  try {
+    reloadIfStale();
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) reloadIfStale();
+    });
   } catch {}
   
   // Función helper para agregar versión a URLs de assets

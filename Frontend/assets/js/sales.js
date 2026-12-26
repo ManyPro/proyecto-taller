@@ -2,7 +2,7 @@ import { API } from './api.esm.js';
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from './feature-gating.js';
 import { setupNumberInputsPasteHandler, setupNumberInputPasteHandler } from './number-utils.js';
 import { priceTemplatePickerHtml, oneTimeSaveToggleHtml, bindPriceTemplatePicker, bindSaveToListToggle, isSaveToListEnabled, fillStandardPriceFields, applyLinkedProductUI, normalizeComboProduct } from './priceCreateExtras.js';
-import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261222d';
+import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261226a';
 
 function revealLatestInventoryLine() {
   const rows = document.querySelectorAll('.sale-row-inventory');
@@ -14,7 +14,10 @@ async function allocateMissingSaleLines() {
   if (!current?.items?.length) return true;
   for (const item of current.items) {
     if (allocationsCover(item)) continue;
-    const picked = await pickAllocationsForItem(item.refId, item.qty || 1, item.meta?.allocations || []);
+    const picked = await pickAllocationsForItem(item.refId, item.qty || 1, item.meta?.allocations || [], {
+      saleId: current._id,
+      saleItemId: item._id
+    });
     if (!picked) return false;
     current = await API.sales.updateItem(current._id, item._id, { qty: item.qty || 1, allocations: picked.allocations });
   }
@@ -4821,7 +4824,10 @@ async function renderSale(){
         const v = Math.max(1, Number(qty.value || 1) || 1);
         await updateSaleAndRender(async () => {
           if (it.source === 'inventory') {
-            const picked = await pickAllocationsForItem(it.refId, v, it.meta?.allocations || []);
+            const picked = await pickAllocationsForItem(it.refId, v, it.meta?.allocations || [], {
+              saleId: current._id,
+              saleItemId: it._id
+            });
             if (!picked) {
               qty.value = String(it.qty || 1);
               return;
@@ -5451,6 +5457,14 @@ async function openDiscountModal(){
 }
 
 // ---------- completar slot abierto con QR ----------
+async function completeSlotWithAllocations(saleId, slotIndex, comboPriceId, slotId, itemId, sku, payload, allocations) {
+  const body = { slotIndex, comboPriceId, slotId, itemId, sku, payload, allocations };
+  if (typeof API.post === 'function') {
+    return API.post(`/api/v1/sales/${saleId}/complete-slot`, body);
+  }
+  return API.sales.completeSlot(saleId, slotIndex, comboPriceId, slotId, itemId, sku, payload, allocations);
+}
+
 async function completeOpenSlotWithQR(saleId, slotIndex, slot) {
   return new Promise((resolve, reject) => {
     // Abrir modal QR similar a openQR pero específico para completar slot
@@ -5669,12 +5683,22 @@ async function completeOpenSlotWithQR(saleId, slotIndex, slot) {
           throw new Error('El slot no tiene comboPriceId. Por favor, recarga la página.');
         }
 
-        const picked = await pickAllocationsForCode(text, slot.qty || 1);
+        if (typeof API.inventory?.saleSources !== 'function') {
+          throw new Error('Cierra esta pestaña y vuelve a abrir Ventas para elegir inversor y compra.');
+        }
+        const slotLine = (current?.items || []).find((line) => {
+          const lineSlotId = String(line?.meta?.openSlot?.slotId || '');
+          return line?.source === 'inventory' && slot._id && lineSlotId === String(slot._id);
+        });
+        const picked = await pickAllocationsForCode(text, slot.qty || 1, slotLine?.meta?.allocations || [], {
+          saleId,
+          saleItemId: slotLine?._id
+        });
         if (!picked) {
           resolve(null);
           return;
         }
-        const result = await API.sales.completeSlot(saleId, slotIndex, comboPriceId, String(slot._id || ''), picked.item._id, picked.item.sku, text, picked.allocations);
+        const result = await completeSlotWithAllocations(saleId, slotIndex, comboPriceId, String(slot._id || ''), picked.item._id, picked.item.sku, text, picked.allocations);
         current = result.sale;
         syncCurrentIntoOpenList();
         await renderAll();
@@ -6427,7 +6451,7 @@ function openQR(){
       
       // El QR solo identifica el producto. Inversor y compra se eligen después.
       stop();
-      const picked = await pickAllocationsForCode(text, 1);
+      const picked = await pickAllocationsForCode(text, 1, [], { saleId });
       if (!picked) {
         if (multiMode) openQR();
         return;
@@ -7317,7 +7341,7 @@ async function renderInventoryView(container) {
               throw new Error('ID de venta inválido. Por favor, crea una nueva venta.');
             }
             
-            const picked = await pickAllocationsForItem(item._id, 1);
+            const picked = await pickAllocationsForItem(item._id, 1, [], { saleId });
             if (!picked) {
               btn.disabled = false;
               btn.textContent = originalText;
@@ -8171,7 +8195,7 @@ async function openPickerInventory(){
       tr.querySelector('[data-stock]').textContent = it.stock ?? 0;
       tr.querySelector('[data-price]').textContent = money(it.salePrice||0);
       tr.querySelector('button.add').onclick = async ()=>{
-        const picked = await pickAllocationsForItem(it._id, 1);
+        const picked = await pickAllocationsForItem(it._id, 1, [], { saleId: current?._id });
         if (!picked) return;
         current = await API.sales.addItem(current._id, { source:'inventory', refId: it._id, qty:1, allocations: picked.allocations });
         syncCurrentIntoOpenList();

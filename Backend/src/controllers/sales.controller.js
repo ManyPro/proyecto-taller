@@ -22,6 +22,7 @@ import { logger } from '../lib/logger.js';
 import { getAllSharedCompanyIds as getAllSharedCompanyIdsHelper } from '../lib/sharedDatabase.js';
 import { parseInventoryQrPayload } from '../lib/inventoryQr.js';
 import { allocationsCoverQty, buildSaleAllocations, findItemForSaleCode, listSaleStockSources } from '../lib/saleStockSources.js';
+import { deductSaleAllocations, restoreDeductedLine, restoreSaleAllocations, restoreSaleStock } from '../lib/saleStockHold.js';
 import { prepareSalePaymentMethods, assertCreditHouses, creditReceivableFields, salePaymentMethodsChanged, isCreditMethod } from '../lib/salePaymentMethods.js';
 
 // Helpers
@@ -636,7 +637,8 @@ export const addItem = async (req, res) => {
     if (Array.isArray(req.body?.allocations) && req.body.allocations.length) {
       try {
         const allocations = await buildSaleAllocations(it, q, req.body.allocations);
-        meta = { allocations, stockAllocated: true };
+        await deductSaleAllocations(it, allocations);
+        meta = { allocations, stockAllocated: true, stockDeducted: true };
       } catch (err) {
         return res.status(err.status || 400).json({ error: err.message });
       }
@@ -884,7 +886,15 @@ export const addItem = async (req, res) => {
 
   sale.items.push(itemData);
   computeTotals(sale);
-  await sale.save();
+  try {
+    await sale.save();
+  } catch (err) {
+    if (itemData?.meta?.stockDeducted && itemData.refId) {
+      const heldItem = await Item.findById(itemData.refId);
+      if (heldItem) await restoreDeductedLine({ source: 'inventory', refId: heldItem._id, meta: itemData.meta });
+    }
+    throw err;
+  }
   await upsertCustomerProfile(req.companyId, { customer: sale.customer, vehicle: sale.vehicle }, { source: 'sale' });
   try{ await publish(sale.companyId, 'sale:updated', { id: (sale?._id)||undefined }) }catch{}
   res.json(sale.toObject());
@@ -1265,14 +1275,27 @@ export const updateItem = async (req, res) => {
         ? await Item.findOne({ _id: it.refId, companyId: itemCompanyFilter })
         : await Item.findOne({ sku: String(it.sku || '').trim().toUpperCase().replace(/^CP-/, ''), companyId: itemCompanyFilter });
       if (!target) return res.status(404).json({ error: 'Item not found' });
+      const previousAllocations = it.meta?.stockDeducted ? (it.meta.allocations || []) : null;
       try {
-        const allocations = await buildSaleAllocations(target, it.qty, req.body.allocations);
-        it.meta = { ...(it.meta || {}), allocations, stockAllocated: true };
+        if (previousAllocations) await restoreDeductedLine(it);
+        const allocations = await buildSaleAllocations(target, it.qty, req.body.allocations, {
+          saleId: String(sale._id),
+          saleItemId: String(it._id)
+        });
+        await deductSaleAllocations(target, allocations, { saleId: String(sale._id), saleItemId: String(it._id) });
+        it.meta = { ...(it.meta || {}), allocations, stockAllocated: true, stockDeducted: true };
       } catch (err) {
+        if (previousAllocations) {
+          try {
+            await deductSaleAllocations(target, previousAllocations);
+            it.meta = { ...(it.meta || {}), allocations: previousAllocations, stockAllocated: true, stockDeducted: true };
+          } catch {}
+        }
         return res.status(err.status || 400).json({ error: err.message });
       }
     } else if (String(it.source) === 'inventory' && qty != null && !allocationsCoverQty(it.meta, it.qty)) {
-      it.meta = { ...(it.meta || {}), allocations: [], stockAllocated: false };
+      await restoreDeductedLine(it);
+      it.meta = { ...(it.meta || {}), allocations: [], stockAllocated: false, stockDeducted: false };
     }
   }
   
@@ -1298,6 +1321,8 @@ export const removeItem = async (req, res) => {
   if (!validateSaleOwnership(sale, req)) return res.status(403).json({ error: 'Sale belongs to different company' });
   if (sale.status !== 'draft') return res.status(400).json({ error: 'Sale not open (draft)' });
 
+  const removing = sale.items.id(itemId);
+  if (removing) await restoreDeductedLine(removing);
   sale.items.id(itemId)?.deleteOne();
   computeTotals(sale);
   await sale.save();
@@ -1362,6 +1387,7 @@ export const removeItemGroup = async (req, res) => {
         nextSku.startsWith('CP-') ||
         (nextItem.source === 'inventory' && nextItem.refId && comboProductRefIds.has(String(nextItem.refId)))
       ) {
+        await restoreDeductedLine(nextItem);
         sale.items.splice(idx, 1);
         removedCount++;
         continue;
@@ -1387,6 +1413,8 @@ export const removeItemGroup = async (req, res) => {
     }
   } else {
     // Para productos/servicios normales, eliminar solo el item
+    const removing = sale.items.id(itemId);
+    if (removing) await restoreDeductedLine(removing);
     sale.items.id(itemId)?.deleteOne();
     removedCount = 1;
   }
@@ -1970,22 +1998,9 @@ export const closeSale = async (req, res) => {
           }
         }
 
-        // VALIDACIÓN PRINCIPAL: usar SIEMPRE el stock del Item.
-        // Si el Item tiene stock suficiente, se permite cerrar la venta.
-        if (itemStock < q) {
+        // Si el stock ya se descontó al elegir la compra, el cierre solo confirma esa salida.
+        if (!it.meta?.stockDeducted && itemStock < q) {
           throw new Error(`Stock insuficiente para ${target.sku || target.name}. Disponible: ${itemStock}, Requerido: ${q}`);
-        }
-
-        // A partir de aquí solo nos encargamos de DESCONTAR el inventario.
-        // CRÍTICO: Descontar `Item.stock` de forma ATÓMICA para evitar carreras (doble-cierre simultáneo).
-        // `Item.stock` es la fuente de verdad operativa para permitir/vetar cierres.
-        const dec = await Item.updateOne(
-          { _id: target._id, companyId: target.companyId, stock: { $gte: q } },
-          { $inc: { stock: -q } }
-        ).session(session);
-        if (dec.matchedCount === 0) {
-          // Puede ocurrir si otra operación consumió stock entre la lectura y el update (race).
-          throw new Error(`Stock insuficiente para ${target.sku || target.name}. Requerido: ${q}`);
         }
 
         // Descontar exactamente las compras elegidas en la venta.
@@ -1994,6 +2009,19 @@ export const closeSale = async (req, res) => {
         if (!allocationsCoverQty(it.meta, q)) {
           throw new Error(`Elige inversor y compra para "${it.name || it.sku}" antes de cerrar.`);
         }
+        const alreadyDeducted = !!it.meta?.stockDeducted;
+        if (!alreadyDeducted && itemStock < q) {
+          throw new Error(`Stock insuficiente para ${target.sku || target.name}. Disponible: ${itemStock}, Requerido: ${q}`);
+        }
+        if (!alreadyDeducted) {
+          const dec = await Item.updateOne(
+            { _id: target._id, companyId: target.companyId, stock: { $gte: q } },
+            { $inc: { stock: -q } }
+          ).session(session);
+          if (dec.matchedCount === 0) {
+            throw new Error(`Stock insuficiente para ${target.sku || target.name}. Requerido: ${q}`);
+          }
+        }
         for (const alloc of it.meta.allocations) {
           const entry = await StockEntry.findOne({
             _id: alloc.entryId,
@@ -2001,10 +2029,10 @@ export const closeSale = async (req, res) => {
             itemId: target._id
           }).session(session);
           const qtyToDeduct = Math.round(Number(alloc.qty) || 0);
-          if (!entry || Number(entry.qty) < qtyToDeduct) {
+          if (!entry || (!alreadyDeducted && Number(entry.qty) < qtyToDeduct)) {
             throw new Error(`La compra elegida para "${it.name || it.sku}" ya no tiene ${qtyToDeduct} unidad(es). Vuelve a elegir inversor y compra.`);
           }
-          entry.qty -= qtyToDeduct;
+          if (!alreadyDeducted) entry.qty -= qtyToDeduct;
           remainingQty -= qtyToDeduct;
           stockEntriesUsed.push({
             entryId: entry._id,
@@ -3377,6 +3405,7 @@ export const cancelSale = async (req, res) => {
   if (sale.status === 'closed') return res.status(400).json({ error: 'Closed sale cannot be cancelled' });
   // PolÃ­tica actual: eliminar; si prefieres histÃ³rico, cambia a status:'cancelled' y setea cancelledAt.
   const originalCompanyId = getSaleCreationCompanyId(req);
+  await restoreSaleStock(sale);
   await Sale.deleteOne({ _id: id, companyId: originalCompanyId });
   try{ await publish(originalCompanyId, 'sale:cancelled', { id: (sale?._id)||undefined }) }catch{}
   res.json({ ok: true });
@@ -3408,8 +3437,11 @@ export const deleteSalesBulk = async (req, res) => {
     
     // Buscar ventas que coincidan
     const sales = await Sale.find(filter)
-      .limit(Number(limit) || 100)
-      .lean();
+      .limit(Number(limit) || 100);
+
+    for (const draft of sales) {
+      if (draft.status === 'draft') await restoreSaleStock(draft);
+    }
     
     if (sales.length === 0) {
       return res.json({ 
@@ -3558,13 +3590,34 @@ export const completeOpenSlot = async (req, res) => {
   // El QR solo identifica el producto. La compra y el inversor se eligen en la venta.
   qrMeta = null;
   let slotAllocations = null;
+  const previousSlotLine = item ? sale.items.find((it) => {
+    const itSlotId = it?.meta?.openSlot?.slotId ? String(it.meta.openSlot.slotId) : '';
+    const targetSlotId = slot?._id ? String(slot._id) : '';
+    if (String(it?.source || '') !== 'inventory') return false;
+    if (targetSlotId && itSlotId) return itSlotId === targetSlotId;
+    return String(it?.meta?.slotKey || '') === slotKey;
+  }) : null;
+  const previousSlotAllocations = previousSlotLine?.meta?.stockDeducted ? (previousSlotLine.meta.allocations || []) : null;
+  if (previousSlotAllocations) await restoreDeductedLine(previousSlotLine);
   if (item) {
     try {
-      slotAllocations = await buildSaleAllocations(item, slot.qty || 1, rawAllocations);
+      slotAllocations = await buildSaleAllocations(item, slot.qty || 1, rawAllocations, {
+        saleId: String(sale._id),
+        saleItemId: previousSlotLine?._id ? String(previousSlotLine._id) : ''
+      });
     } catch (err) {
+      if (previousSlotAllocations && previousSlotLine?.refId) {
+        try {
+          const previousItem = await Item.findById(previousSlotLine.refId);
+          if (previousItem) {
+            await deductSaleAllocations(previousItem, previousSlotAllocations);
+            previousSlotLine.meta = { ...(previousSlotLine.meta || {}), stockDeducted: true };
+          }
+        } catch {}
+      }
       return res.status(err.status || 400).json({ error: err.message });
     }
-    qrMeta = { allocations: slotAllocations, stockAllocated: true };
+    qrMeta = { allocations: slotAllocations, stockAllocated: true, stockDeducted: false };
   }
   
   // Completar el slot
@@ -3635,6 +3688,20 @@ export const completeOpenSlot = async (req, res) => {
     }
 
     // Guardar trazabilidad del slot y del QR (si aplica)
+    if (item && slotAllocations) {
+      try {
+        await deductSaleAllocations(item, slotAllocations, { saleId: String(sale._id), saleItemId: String(existingItemForSlot._id) });
+        qrMeta = { ...qrMeta, stockDeducted: true };
+      } catch (err) {
+        if (previousSlotAllocations && previousSlotLine?.refId) {
+          try {
+            const previousItem = await Item.findById(previousSlotLine.refId);
+            if (previousItem) await deductSaleAllocations(previousItem, previousSlotAllocations);
+          } catch {}
+        }
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+    }
     existingItemForSlot.meta = {
       ...(existingItemForSlot.meta || {}),
       slotKey,
@@ -3650,7 +3717,12 @@ export const completeOpenSlot = async (req, res) => {
     
     // Recalcular totales
     computeTotals(sale);
-    await sale.save();
+    try {
+      await sale.save();
+    } catch (err) {
+      if (qrMeta?.stockDeducted && item) await restoreSaleAllocations(item, qrMeta.allocations);
+      throw err;
+    }
     
     return res.json({ 
       ok: true, 
@@ -3871,9 +3943,42 @@ export const completeOpenSlot = async (req, res) => {
     }
   }
   
+  if (item && slotAllocations) {
+    try {
+      await deductSaleAllocations(item, slotAllocations, { saleId: String(sale._id) });
+      qrMeta = { ...(qrMeta || {}), stockDeducted: true };
+      const savedLine = sale.items.find((line) => {
+        const targetSlotId = String(slot?._id || '');
+        const lineSlotId = String(line?.meta?.openSlot?.slotId || '');
+        if (String(line.refId || '') !== String(item._id)) return false;
+        if (targetSlotId && lineSlotId) return lineSlotId === targetSlotId;
+        return String(line?.meta?.slotKey || '') === slotKey;
+      });
+      if (savedLine) savedLine.meta = { ...(savedLine.meta || {}), ...(qrMeta || {}) };
+      else {
+        await restoreSaleAllocations(item, slotAllocations);
+        throw new Error('No se pudo asegurar el stock del slot. Intenta de nuevo.');
+      }
+      slot.completedMeta = { ...(slot.completedMeta || {}), ...(qrMeta || {}) };
+    } catch (err) {
+      if (previousSlotAllocations && previousSlotLine?.refId) {
+        try {
+          const previousItem = await Item.findById(previousSlotLine.refId);
+          if (previousItem) await deductSaleAllocations(previousItem, previousSlotAllocations);
+        } catch {}
+      }
+      return res.status(err.status || 400).json({ error: err.message });
+    }
+  }
+
   // Recalcular totales
   computeTotals(sale);
-  await sale.save();
+  try {
+    await sale.save();
+  } catch (err) {
+    if (qrMeta?.stockDeducted && item) await restoreSaleAllocations(item, qrMeta.allocations);
+    throw err;
+  }
   
   await upsertCustomerProfile(req.companyId, { customer: sale.customer, vehicle: sale.vehicle }, { source: 'sale' });
   try{ await publish(sale.companyId, 'sale:updated', { id: (sale?._id)||undefined }) }catch{}
@@ -3919,6 +4024,7 @@ export const addByQR = async (req, res) => {
       let allocations;
       try {
         allocations = await buildSaleAllocations(it, q, req.body?.allocations);
+        await deductSaleAllocations(it, allocations);
       } catch (err) {
         const sources = await listSaleStockSources(it);
         return res.status(409).json({
@@ -3941,13 +4047,19 @@ export const addByQR = async (req, res) => {
           qrScanned: true,
           qrKind: 'inventory',
           allocations,
-          stockAllocated: true
+          stockAllocated: true,
+          stockDeducted: true
         }
       };
 
       sale.items.push(saleItem);
       computeTotals(sale);
-      await sale.save();
+      try {
+        await sale.save();
+      } catch (err) {
+        await restoreSaleAllocations(it, allocations);
+        throw err;
+      }
   await upsertCustomerProfile(req.companyId, { customer: sale.customer, vehicle: sale.vehicle }, { source: 'sale' });
       return res.json(sale.toObject());
     }
@@ -3963,6 +4075,7 @@ export const addByQR = async (req, res) => {
   let allocations;
   try {
     allocations = await buildSaleAllocations(it, q, req.body?.allocations);
+    await deductSaleAllocations(it, allocations);
   } catch (err) {
     const sources = await listSaleStockSources(it);
     return res.status(409).json({
@@ -3981,10 +4094,15 @@ export const addByQR = async (req, res) => {
     qty: q,
     unitPrice: up,
     total: Math.round(q * up),
-    meta: { allocations, stockAllocated: true }
+    meta: { allocations, stockAllocated: true, stockDeducted: true }
   });
   computeTotals(sale);
-  await sale.save();
+  try {
+    await sale.save();
+  } catch (err) {
+    await restoreSaleAllocations(it, allocations);
+    throw err;
+  }
   await upsertCustomerProfile(req.companyId, { customer: sale.customer, vehicle: sale.vehicle }, { source: 'sale' });
   res.json(sale.toObject());
 };
