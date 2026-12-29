@@ -761,14 +761,12 @@ if (__ON_INV_PAGE__) {
   skuHelper.style.cssText = 'display:flex;gap:8px;align-items:center;margin:6px 0 10px 0;flex-wrap:wrap;';
   skuHelper.innerHTML = `
     <span id="it-sku-suggest" class="muted" style="font-size:12px;display:none;"></span>
-    <button id="it-sku-create" class="secondary" style="display:none;">+ SKU</button>
   `;
   if (itSku && itSku.parentNode) {
     itSku.parentNode.insertBefore(skuHelper, itSku.nextSibling);
   }
 
   const elSkuSuggest = document.getElementById('it-sku-suggest');
-  const elSkuCreate = document.getElementById('it-sku-create');
 
   function skuPrefix(raw){
     const s = String(raw || '').toUpperCase().trim();
@@ -801,61 +799,12 @@ if (__ON_INV_PAGE__) {
     } else {
       elSkuSuggest.style.display = 'none';
     }
-
-    // Mostrar botón + si el SKU exacto no existe
-    if (!code) { elSkuCreate.style.display = 'none'; return; }
-    try {
-      await API.skus.getByCode(code);
-      // Existe => ocultar +
-      elSkuCreate.style.display = 'none';
-    } catch {
-      // No existe => mostrar +
-      elSkuCreate.style.display = '';
-    }
   }
 
   const refreshSkuHelpersDebounced = debounce(refreshSkuHelpers, 250);
   itSku?.addEventListener('input', refreshSkuHelpersDebounced);
   setTimeout(refreshSkuHelpers, 50);
 
-  function openCreateSkuModal(code){
-    const itName = document.getElementById('it-name');
-    const defaultName = (itName?.value || '').toUpperCase().trim();
-    const cats = ['MOTOR','TRANSMISION','FRENOS','SUSPENSION','ELECTRICO','CARROCERIA','INTERIOR','FILTROS','ACEITES','NEUMATICOS','OTROS'];
-    invOpenModal(`
-      <h3>Crear SKU</h3>
-      <label>Código</label><input id="sku-new-code" value="${code}" readonly />
-      <label>Nombre de repuesto</label><input id="sku-new-desc" value="${defaultName}" />
-      <label>Categoría</label>
-      <select id="sku-new-cat">${cats.map(c=>`<option value="${c}">${c}</option>`).join('')}</select>
-      <div style="margin-top:10px;display:flex;gap:8px;">
-        <button id="sku-new-save">Crear</button>
-        <button id="sku-new-cancel" class="secondary">Cancelar</button>
-      </div>
-    `);
-    document.getElementById('sku-new-cancel').onclick = invCloseModal;
-    document.getElementById('sku-new-save').onclick = async () => {
-      try{
-        const payload = {
-          code: code,
-          description: (document.getElementById('sku-new-desc').value||'').toUpperCase().trim() || code,
-          category: document.getElementById('sku-new-cat').value,
-        };
-        await API.skus.create(payload);
-        invCloseModal();
-        elSkuCreate.style.display = 'none';
-        // Refrescar sugerencia
-        refreshSkuHelpers();
-        alert('SKU creado para tracking.');
-      }catch(e){ alert('No se pudo crear el SKU: '+e.message); }
-    };
-  }
-
-  elSkuCreate?.addEventListener('click', () => {
-    const code = (itSku?.value || '').toUpperCase().trim();
-    if (!code) return;
-    openCreateSkuModal(code);
-  });
   const itName = document.getElementById("it-name"); upper(itName);
   const itInternal = document.getElementById("it-internal"); if (itInternal) upper(itInternal);
   const itLocation = document.getElementById("it-location"); if (itLocation) upper(itLocation);
@@ -951,7 +900,6 @@ if (__ON_INV_PAGE__) {
       <div class="flex gap-2 flex-wrap">
         <button id="sel-stickers-qr" class="px-4 py-2 rounded-lg bg-slate-700/50 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600/50 hover:border-slate-500 transition-colors theme-light:bg-slate-200 theme-light:text-slate-700 theme-light:border-slate-300 theme-light:hover:bg-slate-300 theme-light:hover:text-slate-900" title="Generar stickers con QR">Generar stickers</button>
         <button id="sel-stock-in-bulk" class="px-4 py-2 rounded-lg bg-slate-700/50 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600/50 hover:border-slate-500 transition-colors theme-light:bg-slate-200 theme-light:text-slate-700 theme-light:border-slate-300 theme-light:hover:bg-slate-300 theme-light:hover:text-slate-900" title="Agregar stock a todos los seleccionados">Agregar stock (masivo)</button>
-        <button id="sel-publish-bulk" class="px-4 py-2 rounded-lg bg-slate-700/50 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600/50 hover:border-slate-500 transition-colors theme-light:bg-slate-200 theme-light:text-slate-700 theme-light:border-slate-300 theme-light:hover:bg-slate-300 theme-light:hover:text-slate-900" title="Publicar/Despublicar ítems seleccionados, por entrada o SKUs">Publicación (masiva)</button>
       </div>
     `;
     selectionBar.querySelector("#sel-clear").onclick = () => {
@@ -973,8 +921,6 @@ if (__ON_INV_PAGE__) {
     if (btnQR) btnQR.onclick = () => generateStickersFromSelection('qr');
     const btnBulk = selectionBar.querySelector('#sel-stock-in-bulk');
     if (btnBulk) btnBulk.onclick = openBulkStockInModal;
-    const btnPub = selectionBar.querySelector('#sel-publish-bulk');
-    if (btnPub) btnPub.onclick = openBulkPublishModal;
 
     // Apply sub-feature gating for sticker options
     try{
@@ -1337,27 +1283,7 @@ if (__ON_INV_PAGE__) {
       });
       obs.observe(selectionBar, { childList:true, subtree:true }); setTimeout(()=>obs.disconnect(), 4000);
     }
-    applyMarketplacePermissions();
   })();
-
-  function applyMarketplacePermissions(){
-    const allow = state.permissions?.allowMarketplace !== false;
-    document.querySelectorAll('[data-mp]').forEach(btn=>{
-      if(!(btn instanceof HTMLElement)) return;
-      btn.style.display = allow ? '' : 'none';
-      btn.disabled = !allow;
-      btn.title = allow ? 'Scripts Facebook Marketplace' : 'Función deshabilitada';
-      if (allow) {
-        btn.onclick = () => {
-          const id = btn.getAttribute('data-mp');
-          const item = state.itemCache.get(String(id)) || state.items.find(it => String(it._id) === String(id));
-          if (item) openMarketplaceHelper(item);
-        };
-      } else {
-        btn.onclick = null;
-      }
-    });
-  }
 
   function buildThumbGrid(it) {
     const media = Array.isArray(it.images) ? it.images : [];
@@ -1467,7 +1393,6 @@ if (__ON_INV_PAGE__) {
           <button class="secondary" data-qr-dl="${it._id}">Descargar QR</button>
           <button class="secondary" data-qr="${it._id}">Expandir codigo QR</button>
           <button class="secondary" data-stock-in="${it._id}">Agregar stock</button>
-          <button class="secondary" data-mp="${it._id}" ${it.marketplacePublished ? 'style="background:linear-gradient(135deg, #10b981, #059669);color:white;font-weight:600;box-shadow:0 2px 8px rgba(16,185,129,0.3);"' : ''}>${it.marketplacePublished ? '✓ Publicado' : 'Marketplace'}</button>
         </div>`;
 
       div.querySelector(`input[type="checkbox"][data-id]`).onchange = (e) => toggleSelected(it, e.target.checked);
@@ -1492,17 +1417,6 @@ if (__ON_INV_PAGE__) {
       div.querySelector("[data-qr-dl]").onclick = () => downloadQrPng(it._id, 720, `QR_${it.sku || it._id}.png`);
       div.querySelector("[data-summary]").onclick = () => openItemSummaryModal(it);
      div.querySelector("[data-stock-in]").onclick = () => openStockInModal(it);
-     const mpBtn = div.querySelector("[data-mp]");
-     if (!state.permissions?.allowMarketplace && mpBtn) {
-        mpBtn.style.display = 'none';
-        mpBtn.disabled = true;
-        mpBtn.title = 'Función deshabilitada';
-      } else if (mpBtn) {
-        mpBtn.style.display = '';
-        mpBtn.disabled = false;
-        mpBtn.title = 'Scripts Facebook Marketplace';
-        mpBtn.onclick = () => openMarketplaceHelper(it);
-      }
 
       div.addEventListener("click", (e) => {
         const el = e.target.closest(".item-thumb");
@@ -1518,7 +1432,6 @@ if (__ON_INV_PAGE__) {
     renderPaginationControls();
 
     updateSelectionBar();
-    applyMarketplacePermissions();
   }
 
   function renderPaginationControls() {
@@ -4199,40 +4112,11 @@ function openMarketplaceHelper(item){
     };
   }
 
-  // Extend item actions with publish toggle & public edit
   (function(){
     const originalRefreshItems = refreshItems;
     refreshItems = async function(params={}){
       await originalRefreshItems(params);
-      // Renderizar historial después de refrescar items
       renderItemHistory();
-      // After base rendering, augment each item row with publish controls
-      const rows = itemsList.querySelectorAll('.note');
-      rows.forEach(row => {
-        const checkbox = row.querySelector('input[type="checkbox"][data-id]');
-        const id = checkbox ? String(checkbox.dataset.id) : null;
-        if(!id) return;
-        const it = state.itemCache.get(id);
-        if(!it) return;
-        const actions = row.querySelector('.actions');
-        if(!actions) return;
-        if(!actions.querySelector(`[data-pub-toggle]`)){
-          const btnToggle = document.createElement('button');
-          btnToggle.className = 'secondary';
-          btnToggle.setAttribute('data-pub-toggle', id);
-          btnToggle.textContent = it.published ? 'Despublicar' : 'Publicar';
-          actions.appendChild(btnToggle);
-          btnToggle.onclick = () => openPublishToggle(it);
-        }
-        if(!actions.querySelector(`[data-pub-edit]`)){
-          const btnEditPub = document.createElement('button');
-          btnEditPub.className = 'secondary';
-          btnEditPub.setAttribute('data-pub-edit', id);
-          btnEditPub.textContent = 'Campos públicos';
-          actions.appendChild(btnEditPub);
-          btnEditPub.onclick = () => openEditPublicFields(it);
-        }
-      });
     };
   })();
   // PUBLISH MANAGEMENT END

@@ -5,7 +5,6 @@ import Item from "../models/Item.js";
 import Notification from "../models/Notification.js";
 import StockMove from "../models/StockMove.js";
 import StockEntry from "../models/StockEntry.js";
-import SKU from "../models/SKU.js";
 import Supplier from "../models/Supplier.js";
 import Investor from "../models/Investor.js";
 import InvestmentItem from "../models/InvestmentItem.js";
@@ -679,32 +678,6 @@ export const createItem = async (req, res) => {
     await item.save();
   }
 
-  // Asegurar registro de SKU para tracking
-  try {
-    const code = (item.sku || "").toUpperCase();
-    if (code) {
-      const companyId = req.companyId;
-      const exists = await SKU.findOne({ companyId, code }).lean();
-      if (!exists) {
-        const allowed = ['MOTOR','TRANSMISION','FRENOS','SUSPENSION','ELECTRICO','CARROCERIA','INTERIOR','FILTROS','ACEITES','NEUMATICOS','OTROS'];
-        const cat = (b.category || item.category || '').toUpperCase();
-        const category = allowed.includes(cat) ? cat : 'OTROS';
-        await SKU.create({
-          companyId,
-          code,
-          category,
-          description: (item.name || code).toUpperCase(),
-          notes: '',
-          printStatus: 'pending',
-          createdBy: req.userId || ''
-        });
-      }
-    }
-  } catch (e) {
-    // No bloquear creación del item por fallos de SKU, solo loguear
-    console.error('ensure-sku-on-create', e?.message);
-  }
-
   if (item.vehicleIntakeId) {
     await recalcAutoEntryPrices(req.companyId, item.vehicleIntakeId);
   }
@@ -818,31 +791,6 @@ export const updateItem = async (req, res) => {
   const intakeToRecalc = item.vehicleIntakeId || before?.vehicleIntakeId;
   if (intakeToRecalc) {
     await recalcAutoEntryPrices(req.companyId, intakeToRecalc);
-  }
-
-  // Si cambió/definió SKU, asegurar registro de SKU
-  try {
-    if (b.sku) {
-      const code = String(b.sku).toUpperCase();
-      const companyId = req.companyId;
-      const exists = await SKU.findOne({ companyId, code }).lean();
-      if (!exists) {
-        const allowed = ['MOTOR','TRANSMISION','FRENOS','SUSPENSION','ELECTRICO','CARROCERIA','INTERIOR','FILTROS','ACEITES','NEUMATICOS','OTROS'];
-        const cat = (b.category || item.category || '').toUpperCase();
-        const category = allowed.includes(cat) ? cat : 'OTROS';
-        await SKU.create({
-          companyId,
-          code,
-          category,
-          description: (item.name || code).toUpperCase(),
-          notes: '',
-          printStatus: 'pending',
-          createdBy: req.userId || ''
-        });
-      }
-    }
-  } catch (e) {
-    console.error('ensure-sku-on-update', e?.message);
   }
 
   res.json({ item });
@@ -1007,25 +955,6 @@ export const addItemStock = async (req, res) => {
     });
   }
 
-  // Actualizar estado del SKU: pasar a 'pending' e incrementar stickers pendientes
-  try {
-    const code = String(updated?.sku || item?.sku || '').toUpperCase();
-    if (code) {
-      const category = (updated?.category || item?.category || 'OTROS').toString().toUpperCase();
-      const description = (updated?.name || item?.name || code).toString().toUpperCase();
-      await SKU.updateOne(
-        { companyId: req.companyId, code },
-        {
-          $set: { printStatus: 'pending' },
-          $setOnInsert: { category, description, notes: '', createdBy: req.userId || '' },
-          $inc: { pendingStickers: Math.max(0, qty) }
-        },
-        { upsert: true }
-      );
-    }
-  } catch (e) {
-    console.error('sku-pending-on-stock-in', e?.message);
-  }
 
   // Crear registro de Purchase si hay proveedor, inversor o precio de compra
   let purchase = null;
@@ -1182,38 +1111,6 @@ export const addItemsStockBulk = async (req, res) => {
   // Aplicar cambios
   if (stockMoves.length) await StockMove.insertMany(stockMoves);
   if (updates.length) await Item.bulkWrite(updates, { ordered: false });
-
-  // Actualizar SKUs en masa: por cada item, llevar a 'pending' y sumar qty a pendingStickers
-  try {
-    const incById = new Map();
-    for (const p of parsed) {
-      if (p.valid) incById.set(String(p.id), (incById.get(String(p.id)) || 0) + Math.max(0, p.qty));
-    }
-    const ops = [];
-    for (const [idStr, doc] of byId.entries()) {
-      const qty = incById.get(idStr) || 0;
-      if (!qty) continue;
-      const code = String(doc.sku || '').toUpperCase();
-      if (!code) continue;
-      const category = String(doc.category || 'OTROS').toUpperCase();
-      const description = String(doc.name || code).toUpperCase();
-      ops.push({
-        updateOne: {
-          filter: { companyId: req.companyId, code },
-          update: {
-            $set: { printStatus: 'pending' },
-            $setOnInsert: { category, description, notes: '', createdBy: req.userId || '' },
-            $inc: { pendingStickers: qty }
-          },
-          upsert: true
-        }
-      });
-    }
-    if (ops.length) await SKU.bulkWrite(ops, { ordered: false });
-  } catch (e) {
-    console.error('sku-bulk-pending-on-stock-in', e?.message);
-  }
-
 
   // Opcional: devolver stocks finales recargados (evitar segundo query grande)
   res.json({ updatedCount: updates.length, results });
@@ -1586,15 +1483,6 @@ export const deleteItemStockEntry = async (req, res) => {
     }
 
     await StockEntry.deleteOne({ _id: entry._id }).session(session);
-
-    const code = String(item.sku || '').toUpperCase();
-    if (code) {
-      const skuDoc = await SKU.findOne({ companyId: req.companyId, code }).session(session);
-      if (skuDoc && (skuDoc.pendingStickers || 0) > 0) {
-        skuDoc.pendingStickers = Math.max(0, (skuDoc.pendingStickers || 0) - q);
-        await skuDoc.save({ session });
-      }
-    }
 
     await session.commitTransaction();
 
