@@ -2,7 +2,7 @@ import { API } from './api.esm.js';
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from './feature-gating.js';
 import { setupNumberInputsPasteHandler, setupNumberInputPasteHandler } from './number-utils.js';
 import { priceTemplatePickerHtml, oneTimeSaveToggleHtml, bindPriceTemplatePicker, bindSaveToListToggle, isSaveToListEnabled, fillStandardPriceFields, applyLinkedProductUI, normalizeComboProduct } from './priceCreateExtras.js';
-import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261229e';
+import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261229f';
 
 function revealLatestInventoryLine() {
   const rows = document.querySelectorAll('.sale-row-inventory');
@@ -2653,13 +2653,6 @@ function buildCloseModalContent(){
         </div>
         <div id="cv-laborSharePreview" class="mt-3 p-2 bg-blue-900/20 dark:bg-blue-900/20 theme-light:bg-blue-50 rounded border border-blue-700/30 dark:border-blue-700/30 theme-light:border-blue-300 text-xs text-blue-300 dark:text-blue-300 theme-light:text-blue-700 font-medium hidden"></div>
       </div>
-      <div class="md:col-span-2 rounded-lg border border-slate-600/40 dark:border-slate-600/40 theme-light:border-slate-200 border-l-4 border-l-slate-500 dark:border-l-slate-400 theme-light:border-l-slate-600 bg-slate-800/30 dark:bg-slate-800/30 theme-light:bg-white/80 p-4">
-        <label class="block text-sm font-semibold text-white dark:text-white theme-light:text-slate-900 mb-2 flex items-center gap-2"><span aria-hidden="true">📎</span> Comprobante (opcional)</label>
-        <div class="relative">
-          <input id="cv-receipt" type="file" accept="image/*,.pdf" class="w-full px-3 py-2 bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 file:mr-4 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-600/50 file:text-white file:cursor-pointer hover:file:bg-slate-600" />
-        </div>
-        <div id="cv-receipt-status" class="mt-2 text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600">Sin archivos seleccionados</div>
-      </div>
       <div class="md:col-span-2 flex flex-col sm:flex-row flex-wrap gap-2 sm:gap-3 mt-4">
         <button id="cv-confirm" class="sales-main-btn w-full sm:flex-1 px-3 sm:px-4 py-2.5 sm:py-2.5 text-sm sm:text-base bg-gradient-to-r from-blue-600 to-blue-700 dark:from-blue-600 dark:to-blue-700 theme-light:from-blue-500 theme-light:to-blue-600 hover:from-blue-700 hover:to-blue-800 dark:hover:from-blue-700 dark:hover:to-blue-800 theme-light:hover:from-blue-600 theme-light:hover:to-blue-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200">Confirmar cierre</button>
         <button type="button" id="cv-send-survey" class="sales-main-btn w-full sm:w-auto px-3 sm:px-4 py-2.5 sm:py-2.5 text-sm sm:text-base bg-gradient-to-r from-green-600 to-green-700 dark:from-green-600 dark:to-green-700 theme-light:from-green-500 theme-light:to-green-600 hover:from-green-700 hover:to-green-800 dark:hover:from-green-700 dark:hover:to-green-800 theme-light:hover:from-green-600 theme-light:hover:to-green-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200">📱 Enviar encuesta</button>
@@ -2774,24 +2767,6 @@ function fillCloseModal(){
   
   // Actualizar preview inicial
   updateLaborSharePreview();
-
-  // Listener para actualizar estado del archivo
-  const receiptInput = document.getElementById('cv-receipt');
-  const receiptStatus = document.getElementById('cv-receipt-status');
-  if (receiptInput && receiptStatus) {
-    receiptInput.addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (file) {
-        receiptStatus.textContent = `Archivo seleccionado: ${file.name}`;
-        receiptStatus.classList.remove('text-slate-400', 'dark:text-slate-400', 'theme-light:text-slate-600');
-        receiptStatus.classList.add('text-green-400', 'dark:text-green-400', 'theme-light:text-green-600');
-      } else {
-        receiptStatus.textContent = 'Sin archivos seleccionados';
-        receiptStatus.classList.remove('text-green-400', 'dark:text-green-400', 'theme-light:text-green-600');
-        receiptStatus.classList.add('text-slate-400', 'dark:text-slate-400', 'theme-light:text-slate-600');
-      }
-    });
-  }
 
   // ---- Desglose por maniobra (PRINCIPAL - siempre visible) ----
   // La tabla ya está en el HTML, solo necesitamos obtener referencias y configurar eventos
@@ -3673,14 +3648,6 @@ function fillCloseModal(){
       return; 
     }
     try{
-      let receiptUrl='';
-      const file = document.getElementById('cv-receipt').files?.[0];
-      if(file){
-        const uploadRes = await API.mediaUpload ? API.mediaUpload([file]) : null;
-        if(uploadRes && uploadRes.files && uploadRes.files[0]){
-          receiptUrl = uploadRes.files[0].url || uploadRes.files[0].path || '';
-        }
-      }
       // Build labor commissions from table if present
       const comm = [];
       const commBody = document.getElementById('cv-comm-body');
@@ -3826,7 +3793,6 @@ function fillCloseModal(){
         laborValue: laborValueFromSale,
         laborPercent: laborPercentValue,
         laborCommissions: comm,
-        paymentReceiptUrl: receiptUrl,
         total: total, // Enviar el total para que el backend pueda validarlo
         // Servicios de mantenimiento seleccionados
         completedMaintenanceServices: maintenanceSelection.services || [],
