@@ -2,7 +2,7 @@
    Orquestador de la UI: login, tabs y boot de módulos (notas, inventario, cotizaciones, precios, ventas)
 */
 
-import { initNotes } from "./notes.js?v=20261226a";
+import { initNotes } from "./notes.js?v=20261229a";
 import { initInventory } from "./inventory.js";
 import { initQuotes } from "./quotes.js";
 import { API } from "./api.esm.js";
@@ -1371,6 +1371,7 @@ async function getRestrictions(force = false){
 
 function isTabHidden(tabId){
   if(!tabId) return false;
+  if(String(tabId) === 'inversores') tabId = 'inventario';
   // Asegurar que tenemos restrictions cargadas
   if(!cachedRestrictions) {
     // Si no hay caché, intentar cargar síncronamente desde localStorage

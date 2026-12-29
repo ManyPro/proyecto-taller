@@ -12,11 +12,11 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <script src="./assets/js/cache-buster.js?v=20261226a"></script>
+  <script src="./assets/js/cache-buster.js?v=20261229a"></script>
   <link rel="stylesheet" href="assets/styles.css?v=20251010" />
   <link rel="stylesheet" href="./assets/css/pages/home.css?v=20260406" />
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
-  <script src="./assets/js/config.js?v=20261226a"></script>
+  <script src="./assets/js/config.js?v=20261229a"></script>
 </head>
 <body data-page="home">
   <!-- ========== PORTAL (selección de tipo de acceso) ========== -->
@@ -178,6 +178,7 @@
             <button data-tab="cotizaciones" data-feature="cotizaciones" data-href="cotizaciones.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Cotizaciones</button>
             <button data-tab="chats" data-feature="chats" data-href="chats.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Chats</button>
             <button data-tab="inventario" data-feature="inventario" data-href="inventario.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Inventario</button>
+              <button data-tab="inversores" data-feature="inventario" data-href="inversores.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Inversores</button>
             <button data-tab="precios" data-feature="precios" data-href="precios.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Lista de precios</button>
             <button data-tab="cashflow" data-feature="cashflow" data-href="cashflow.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Flujo de Caja</button>
             <button data-tab="cartera" data-feature="receivables" data-href="cartera.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Cartera</button>
@@ -200,6 +201,7 @@
         <button data-tab="cotizaciones" data-feature="cotizaciones" data-href="cotizaciones.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Cotizaciones</button>
         <button data-tab="chats" data-feature="chats" data-href="chats.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Chats</button>
         <button data-tab="inventario" data-feature="inventario" data-href="inventario.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Inventario</button>
+              <button data-tab="inversores" data-feature="inventario" data-href="inversores.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Inversores</button>
         <button data-tab="precios" data-feature="precios" data-href="precios.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Lista de precios</button>
         <button data-tab="cashflow" data-feature="cashflow" data-href="cashflow.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Flujo de Caja</button>
           <button data-tab="cartera" data-feature="receivables" data-href="cartera.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Cartera</button>
@@ -299,6 +301,14 @@
                       </div>
                       <span class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 group-hover:text-indigo-400 dark:group-hover:text-indigo-400 theme-light:group-hover:text-indigo-600 font-medium transition-colors duration-200">Inventario</span>
                     </a>
+                    <a href="inversores.html" data-feature="inventario" class="flex flex-col items-center cursor-pointer group transition-all duration-200 hover:scale-105">
+                      <div class="w-12 h-12 rounded-lg bg-purple-500/20 dark:bg-purple-500/20 theme-light:bg-purple-100 flex items-center justify-center mb-2 group-hover:bg-purple-500/30 dark:group-hover:bg-purple-500/30 theme-light:group-hover:bg-purple-200 transition-colors duration-200">
+                        <svg class="w-6 h-6 text-purple-400 dark:text-purple-400 theme-light:text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                      </div>
+                      <span class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 group-hover:text-purple-400 font-medium transition-colors duration-200">Inversores</span>
+                    </a>
                     <!-- Lista de precios -->
                     <a href="precios.html" data-feature="precios" class="flex flex-col items-center cursor-pointer group transition-all duration-200 hover:scale-105">
                       <div class="w-12 h-12 rounded-lg bg-pink-500/20 dark:bg-pink-500/20 theme-light:bg-pink-100 flex items-center justify-center mb-2 group-hover:bg-pink-500/30 dark:group-hover:bg-pink-500/30 theme-light:group-hover:bg-pink-200 transition-colors duration-200">
@@ -372,7 +382,7 @@
   </main>
 
   <script src="./assets/js/api.js?v=20261221e"></script>
-  <script type="module" src="./assets/js/app.js?v=20261226a" charset="utf-8"></script>
+  <script type="module" src="./assets/js/app.js?v=20261229a" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
   <script src="./assets/js/home-page.js" defer></script>

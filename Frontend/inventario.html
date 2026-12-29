@@ -979,10 +979,10 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <script src="./assets/js/cache-buster.js?v=20261226a"></script>
+  <script src="./assets/js/cache-buster.js?v=20261229a"></script>
   <link rel="stylesheet" href="assets/styles.css?v=20250923-2" />
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
-  <script src="./assets/js/config.js?v=20261226a"></script>
+  <script src="./assets/js/config.js?v=20261229a"></script>
   <script src="./assets/js/api.js?v=20261221e"></script>
   <script src="./assets/js/modal-zoom.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -1035,6 +1035,7 @@
               <button data-tab="cotizaciones" data-feature="cotizaciones" data-href="cotizaciones.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Cotizaciones</button>
               <button data-tab="chats" data-feature="chats" data-href="chats.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Chats</button>
               <button data-tab="inventario" data-feature="inventario" data-href="inventario.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Inventario</button>
+              <button data-tab="inversores" data-feature="inventario" data-href="inversores.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Inversores</button>
               <button data-tab="precios" data-feature="precios" data-href="precios.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Lista de precios</button>
               <button data-tab="cashflow" data-feature="cashflow" data-href="cashflow.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Flujo de Caja</button>
               <button data-tab="cartera" data-feature="receivables" data-href="cartera.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Cartera</button>
@@ -1055,6 +1056,7 @@
           <button data-tab="cotizaciones" data-feature="cotizaciones" data-href="cotizaciones.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Cotizaciones</button>
           <button data-tab="chats" data-feature="chats" data-href="chats.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Chats</button>
           <button data-tab="inventario" data-feature="inventario" data-href="inventario.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Inventario</button>
+              <button data-tab="inversores" data-feature="inventario" data-href="inversores.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Inversores</button>
           <button data-tab="precios" data-feature="precios" data-href="precios.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Lista de precios</button>
           <button data-tab="cashflow" data-feature="cashflow" data-href="cashflow.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Flujo de Caja</button>
           <button data-tab="cartera" data-feature="receivables" data-href="cartera.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Cartera</button>
@@ -1082,21 +1084,6 @@
       <!-- ========== INVENTARIO ========== -->
       <section id="tab-inventario" class="tab active w-full">
         <div class="w-full max-w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <!-- Barra de navegación interna -->
-          <div class="bg-slate-800/50 dark:bg-slate-800/50 theme-light:bg-sky-50/90 rounded-xl shadow-lg border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300/50 mb-4">
-            <div class="flex gap-2 p-2">
-              <button id="inventory-nav-inventario" class="inventory-nav-btn active px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-200 bg-gradient-to-r from-blue-600 to-blue-700 dark:from-blue-600 dark:to-blue-700 theme-light:from-blue-500 theme-light:to-blue-600 text-white shadow-md">
-                Inventario
-              </button>
-              <button id="inventory-nav-compras" class="inventory-nav-btn px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-200 bg-slate-700/50 dark:bg-slate-700/50 hover:bg-slate-700 dark:hover:bg-slate-700 text-white dark:text-white border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300">
-                Compras
-              </button>
-              <button id="inventory-nav-inversores" class="inventory-nav-btn px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-200 bg-slate-700/50 dark:bg-slate-700/50 hover:bg-slate-700 dark:hover:bg-slate-700 text-white dark:text-white border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300">
-                Inversores
-              </button>
-            </div>
-          </div>
-
           <!-- Vista de Inventario (activa por defecto) -->
           <div id="inventory-view-inventario" class="inventory-view">
           <!-- PRIMERO: Lista de inventario con filtros -->
@@ -1221,57 +1208,13 @@
           </div>
           <!-- Fin Vista de Inventario -->
 
-          <!-- Vista de Compras -->
-          <div id="inventory-view-compras" class="inventory-view hidden">
-            <div class="bg-gradient-to-br from-slate-800/90 to-slate-900/90 dark:from-slate-800/90 dark:to-slate-900/90 theme-light:from-sky-50/95 theme-light:to-white rounded-2xl shadow-2xl border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300/50 p-8 mb-6">
-              <div class="flex items-center gap-4 mb-6">
-                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-3xl shadow-xl">
-                  🛒
-                </div>
-                <div>
-                  <h3 class="text-2xl font-bold text-white dark:text-white theme-light:text-slate-900">Compras</h3>
-                  <p class="text-slate-400 theme-light:text-slate-600 text-sm mt-1">Gestión completa de compras, proveedores e inversores</p>
-                </div>
-              </div>
-              <!-- Aquí irá el contenido de compras (proveedores, inversores, compras) -->
-              <div id="compras-content">
-                <!-- Se llenará dinámicamente -->
-              </div>
-            </div>
-          </div>
-          <!-- Fin Vista de Compras -->
-
-          <!-- Vista de Inversores -->
-          <div id="inventory-view-inversores" class="inventory-view hidden">
-            <div class="bg-gradient-to-br from-slate-800/90 to-slate-900/90 dark:from-slate-800/90 dark:to-slate-900/90 theme-light:from-sky-50/95 theme-light:to-white rounded-2xl shadow-2xl border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300/50 p-8 mb-6">
-              <div class="flex items-center justify-between mb-6">
-                <div class="flex items-center gap-4">
-                  <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-600 flex items-center justify-center text-3xl shadow-xl">
-                    💰
-                  </div>
-                  <div>
-                    <h3 class="text-2xl font-bold text-white dark:text-white theme-light:text-slate-900">Inversores</h3>
-                    <p class="text-slate-400 theme-light:text-slate-600 text-sm mt-1">Resumen de inversiones por inversor</p>
-                  </div>
-                </div>
-                <button id="inv-refresh" class="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-pink-700 dark:from-purple-600 dark:to-pink-700 theme-light:from-purple-500 theme-light:to-pink-600 hover:from-purple-700 hover:to-pink-800 dark:hover:from-purple-700 dark:hover:to-pink-800 theme-light:hover:from-purple-600 theme-light:hover:to-pink-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200 hover:scale-105 flex items-center gap-2">
-                  <span class="text-lg">🔄</span>
-                  <span>Actualizar</span>
-                </button>
-              </div>
-              <div id="inv-investors-list" class="space-y-4">
-                <!-- Se llenará dinámicamente -->
-              </div>
-            </div>
-          </div>
-          <!-- Fin Vista de Inversores -->
         </div>
       </section>
     </section>
   </main>
 
-  <script type="module" src="./assets/js/app.js?v=20261226a" charset="utf-8"></script>
-  <script type="module" src="./assets/js/inventory.js?v=202610011645" charset="utf-8"></script>
+  <script type="module" src="./assets/js/app.js?v=20261229a" charset="utf-8"></script>
+  <script type="module" src="./assets/js/inventory.js?v=20261229a" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
   <script>

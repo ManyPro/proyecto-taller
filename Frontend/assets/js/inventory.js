@@ -4624,7 +4624,7 @@ async function loadPurchasesList() {
     // Cargar todas las compras (sin límite o con límite alto)
     const data = await API.purchases.purchases.list({ limit: 1000 });
     container.innerHTML = renderPurchasesList(data.items || []);
-    refreshSupplierFilter();
+    if (typeof refreshSupplierFilter === 'function') refreshSupplierFilter();
   } catch (err) {
     console.error('Error cargando compras:', err);
     container.innerHTML = `<p class="text-red-400 text-sm">Error: ${err.message || 'Error desconocido'}</p>`;
@@ -7987,3 +7987,16 @@ window.openPurchaseDetailModal = openPurchaseDetailModal;
 window.openPurchaseStickersModal = openPurchaseStickersModal;
 window.openPayInvestorItemsModal = openPayInvestorItemsModal;
 window.openQRReader = openQRReader;
+
+if (document.body?.dataset?.page === 'inversores') {
+  const bootInversores = () => {
+    setupNumberInputsPasteHandler('input[type="number"]');
+    loadComprasContent();
+    loadInversoresContent();
+    document.getElementById('modalClose')?.addEventListener('click', () => {
+      document.getElementById('modal')?.classList.add('hidden');
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootInversores);
+  else bootInversores();
+}
