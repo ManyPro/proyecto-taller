@@ -1390,8 +1390,6 @@ if (__ON_INV_PAGE__) {
           <button class="secondary" data-edit="${it._id}">Editar</button>
           <button class="danger" data-del="${it._id}">Eliminar</button>
           <button class="secondary" data-summary="${it._id}">Ver resumen</button>
-          <button class="secondary" data-qr-dl="${it._id}">Descargar QR</button>
-          <button class="secondary" data-qr="${it._id}">Expandir codigo QR</button>
           <button class="secondary" data-stock-in="${it._id}">Agregar stock</button>
         </div>`;
 
@@ -1413,8 +1411,6 @@ if (__ON_INV_PAGE__) {
           alert("Error: " + e.message);
         }
       };
-      div.querySelector("[data-qr]").onclick = () => openQrModal(it, companyId);
-      div.querySelector("[data-qr-dl]").onclick = () => downloadQrPng(it._id, 720, `QR_${it.sku || it._id}.png`);
       div.querySelector("[data-summary]").onclick = () => openItemSummaryModal(it);
      div.querySelector("[data-stock-in]").onclick = () => openStockInModal(it);
 
@@ -4230,28 +4226,6 @@ async function loadComprasContent() {
     }
     
     container.innerHTML = `
-      <!-- Proveedores -->
-      <div class="mb-8">
-        <div class="flex items-center justify-between mb-4">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-xl shadow-lg">
-              🏪
-            </div>
-            <div>
-              <h4 class="text-xl font-bold text-white dark:text-white theme-light:text-slate-900">Proveedores</h4>
-              <p class="text-xs text-slate-400 theme-light:text-slate-500">Gestiona tus proveedores</p>
-            </div>
-          </div>
-          <button id="btn-add-supplier" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-700 dark:from-emerald-600 dark:to-teal-700 theme-light:from-emerald-500 theme-light:to-teal-600 hover:from-emerald-700 hover:to-teal-800 dark:hover:from-emerald-700 dark:hover:to-teal-800 theme-light:hover:from-emerald-600 theme-light:hover:to-teal-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200 hover:scale-105 flex items-center gap-2">
-            <span class="text-lg">➕</span>
-            <span>Proveedor</span>
-          </button>
-        </div>
-        <div id="suppliers-list" class="space-y-3 max-h-[250px] overflow-auto custom-scrollbar">
-          ${renderSuppliersList(suppliers || [])}
-        </div>
-      </div>
-
       <!-- Inversores -->
       <div class="mb-8">
         <div class="flex items-center justify-between mb-4">
@@ -4293,6 +4267,28 @@ async function loadComprasContent() {
         </div>
         <div id="purchases-list" class="space-y-3 max-h-[350px] overflow-auto custom-scrollbar">
           ${renderPurchasesList([])}
+        </div>
+      </div>
+
+      <!-- Proveedores -->
+      <div class="mt-8">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-xl shadow-lg">
+              🏪
+            </div>
+            <div>
+              <h4 class="text-xl font-bold text-white dark:text-white theme-light:text-slate-900">Proveedores</h4>
+              <p class="text-xs text-slate-400 theme-light:text-slate-500">Gestiona tus proveedores</p>
+            </div>
+          </div>
+          <button id="btn-add-supplier" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-700 dark:from-emerald-600 dark:to-teal-700 theme-light:from-emerald-500 theme-light:to-teal-600 hover:from-emerald-700 hover:to-teal-800 dark:hover:from-emerald-700 dark:hover:to-teal-800 theme-light:hover:from-emerald-600 theme-light:hover:to-teal-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200 hover:scale-105 flex items-center gap-2">
+            <span class="text-lg">➕</span>
+            <span>Proveedor</span>
+          </button>
+        </div>
+        <div id="suppliers-list" class="space-y-3 max-h-[250px] overflow-auto custom-scrollbar">
+          ${renderSuppliersList(suppliers || [])}
         </div>
       </div>
     `;
