@@ -96,7 +96,6 @@ export function fillStandardPriceFields(node, tpl, selectors = {}) {
   setVal(selectors.yearFromSelector, tpl.yearFrom ?? '');
   setVal(selectors.yearToSelector, tpl.yearTo ?? '');
   setVal(selectors.laborValueSelector, tpl.laborValue || '');
-  setVal(selectors.investmentSelector, tpl.investmentValue || '');
   if (selectors.laborKindSelector) {
     const el = node.querySelector(selectors.laborKindSelector);
     if (el && tpl.laborKind) el.value = tpl.laborKind;
