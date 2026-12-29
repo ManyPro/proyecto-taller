@@ -2,7 +2,7 @@ import { API } from './api.esm.js';
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from './feature-gating.js';
 import { setupNumberInputsPasteHandler, setupNumberInputPasteHandler } from './number-utils.js';
 import { priceTemplatePickerHtml, oneTimeSaveToggleHtml, bindPriceTemplatePicker, bindSaveToListToggle, isSaveToListEnabled, fillStandardPriceFields, applyLinkedProductUI, normalizeComboProduct } from './priceCreateExtras.js';
-import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261229g';
+import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261229h';
 
 function revealLatestInventoryLine() {
   const rows = document.querySelectorAll('.sale-row-inventory');
@@ -1748,6 +1748,22 @@ async function ensureCompanyData(){
 // ========================
 
 const OIL_VISCOSITY_RE = /\b(\d{1,2})\s*[wW]\s*-?\s*(\d{2})\b/g;
+const OIL_BRANDS = [
+  'LIQUI MOLY',
+  'PETROBRAS',
+  'VALVOLINE',
+  'PENNZOIL',
+  'CASTROL',
+  'TERPEL',
+  'REPSOL',
+  'MOBIL',
+  'MOTUL',
+  'SHELL',
+  'TOTAL',
+  'ELF',
+  'GULF',
+  'YPF'
+];
 
 function showSalesNoticeModal(title, message) {
   return new Promise((resolve) => {
@@ -1805,6 +1821,18 @@ function collectOilViscosities(texts) {
   return [...found];
 }
 
+function collectOilBrands(texts) {
+  const found = new Set();
+  for (const text of texts) {
+    const raw = String(text || '').toUpperCase();
+    for (const brand of OIL_BRANDS) {
+      const pattern = new RegExp(`\\b${brand.replace(/\s+/g, '\\s+')}\\b`);
+      if (pattern.test(raw)) found.add(brand);
+    }
+  }
+  return [...found];
+}
+
 async function detectSaleOilType(sale) {
   const texts = [];
   for (const item of sale?.items || []) {
@@ -1822,7 +1850,11 @@ async function detectSaleOilType(sale) {
     texts.push(slot?.slotName, slot?.completedMeta?.name, slot?.completedMeta?.itemName);
   }
   const viscosities = collectOilViscosities(texts);
-  return viscosities.length === 1 ? viscosities[0] : '';
+  const brands = collectOilBrands(texts);
+  const viscosity = viscosities.length === 1 ? viscosities[0] : '';
+  const brand = brands.length === 1 ? brands[0] : '';
+  if (brands.length > 1 || viscosities.length > 1) return '';
+  return [brand, viscosity].filter(Boolean).join(' ');
 }
 
 async function downloadOilChangeSticker(sale, oilType, intervalKm) {
