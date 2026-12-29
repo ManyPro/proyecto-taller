@@ -979,10 +979,10 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <script src="./assets/js/cache-buster.js?v=20261229c"></script>
+  <script src="./assets/js/cache-buster.js?v=20261229d"></script>
   <link rel="stylesheet" href="assets/styles.css?v=20250923-2" />
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
-  <script src="./assets/js/config.js?v=20261229c"></script>
+  <script src="./assets/js/config.js?v=20261229d"></script>
   <script src="./assets/js/api.js?v=20261221e"></script>
   <script src="./assets/js/modal-zoom.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -1080,21 +1080,6 @@
       <!-- ========== INVENTARIO ========== -->
       <section id="tab-inventario" class="tab active w-full">
         <div class="w-full max-w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div id="inventory-view-compras" class="inventory-view">
-            <div class="bg-gradient-to-br from-slate-800/90 to-slate-900/90 dark:from-slate-800/90 dark:to-slate-900/90 theme-light:from-sky-50/95 theme-light:to-white rounded-2xl shadow-2xl border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300/50 p-4 sm:p-8 mb-6">
-              <div class="flex items-center gap-4 mb-6">
-                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-3xl shadow-xl">
-                  🛒
-                </div>
-                <div>
-                  <h3 class="text-2xl font-bold text-white dark:text-white theme-light:text-slate-900">Compras</h3>
-                  <p class="text-slate-400 theme-light:text-slate-600 text-sm mt-1">Proveedores, inversores y compras</p>
-                </div>
-              </div>
-              <div id="compras-content"></div>
-            </div>
-          </div>
-
           <div id="inventory-view-inversores" class="inventory-view">
             <div class="bg-gradient-to-br from-slate-800/90 to-slate-900/90 dark:from-slate-800/90 dark:to-slate-900/90 theme-light:from-sky-50/95 theme-light:to-white rounded-2xl shadow-2xl border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300/50 p-4 sm:p-8 mb-6">
               <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -1114,13 +1099,28 @@
               <div id="inv-investors-list" class="space-y-4"></div>
             </div>
           </div>
+
+          <div id="inventory-view-compras" class="inventory-view">
+            <div class="bg-gradient-to-br from-slate-800/90 to-slate-900/90 dark:from-slate-800/90 dark:to-slate-900/90 theme-light:from-sky-50/95 theme-light:to-white rounded-2xl shadow-2xl border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300/50 p-4 sm:p-8 mb-6">
+              <div class="flex items-center gap-4 mb-6">
+                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-3xl shadow-xl">
+                  🛒
+                </div>
+                <div>
+                  <h3 class="text-2xl font-bold text-white dark:text-white theme-light:text-slate-900">Compras</h3>
+                  <p class="text-slate-400 theme-light:text-slate-600 text-sm mt-1">Inversores, compras y proveedores</p>
+                </div>
+              </div>
+              <div id="compras-content"></div>
+            </div>
+          </div>
         </div>
       </section>
     </section>
   </main>
 
-  <script type="module" src="./assets/js/app.js?v=20261229c" charset="utf-8"></script>
-  <script type="module" src="./assets/js/inventory.js?v=20261229c" charset="utf-8"></script>
+  <script type="module" src="./assets/js/app.js?v=20261229d" charset="utf-8"></script>
+  <script type="module" src="./assets/js/inventory.js?v=20261229d" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
   <script>
