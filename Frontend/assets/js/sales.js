@@ -2,7 +2,7 @@ import { API } from './api.esm.js';
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from './feature-gating.js';
 import { setupNumberInputsPasteHandler, setupNumberInputPasteHandler } from './number-utils.js';
 import { priceTemplatePickerHtml, oneTimeSaveToggleHtml, bindPriceTemplatePicker, bindSaveToListToggle, isSaveToListEnabled, fillStandardPriceFields, applyLinkedProductUI, normalizeComboProduct } from './priceCreateExtras.js';
-import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261229f';
+import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261229g';
 
 function revealLatestInventoryLine() {
   const rows = document.querySelectorAll('.sale-row-inventory');
@@ -1319,7 +1319,6 @@ const saleQuoteCache = new Map();
 let saleQuoteRequestToken = 0;
 // Estado para servicios de mantenimiento seleccionados
 // Usar un objeto por venta para mantener las selecciones por venta
-let maintenanceSelections = {}; // { saleId: { services: [], mileage: null } }
 
 function updateIvaButton() {
   const btnIvaToggle = document.getElementById('sales-iva-toggle');
@@ -1745,795 +1744,162 @@ async function ensureCompanyData(){
 }
 
 // ========================
-// MODAL DE SERVICIOS DE MANTENIMIENTO
+// RECORDATORIO DE CAMBIO DE ACEITE
 // ========================
 
-async function openMaintenanceServicesModal() {
-  return new Promise((resolve, reject) => {
-    const modal = document.getElementById('modal');
-    const body = document.getElementById('modalBody');
-    if (!modal || !body) {
-      reject(new Error('Modal no encontrado'));
-      return;
-    }
+const OIL_VISCOSITY_RE = /\b(\d{1,2})\s*[wW]\s*-?\s*(\d{2})\b/g;
 
-    if (!current?.vehicle) {
-      // Si no hay vehículo, continuar sin modal de servicios
-      resolve();
-      return;
-    }
-
-    const vehicleId = current.vehicle.vehicleId;
-    const plate = current.vehicle.plate || '';
-    const currentMileage = current.vehicle.mileage || null;
-
-    // Cargar servicios de mantenimiento
-    const loadTemplates = async () => {
-      try {
-        const params = {};
-        if (vehicleId) params.vehicleId = vehicleId;
-        // No filtrar solo comunes, traer todos para poder buscar
-        // params.commonOnly = 'true'; // Comentado para mostrar más servicios
-        
-        const data = await API.maintenance.getTemplates(params);
-        return data.templates || [];
-      } catch (err) {
-        console.error('Error cargando plantillas de mantenimiento:', err);
-        return [];
-      }
-    };
-
-    loadTemplates().then(templates => {
-      // Obtener selecciones previas para esta venta
-      const saleId = current?._id ? String(current._id) : 'current';
-      
-      // Inicializar si no existe
-      if (!maintenanceSelections[saleId]) {
-        maintenanceSelections[saleId] = { services: [], mileage: null };
-      }
-      
-      const currentSelection = maintenanceSelections[saleId];
-      const selectedMaintenanceServices = currentSelection.services || [];
-      
-      // Debug: mostrar selecciones guardadas
-      console.log('[openMaintenanceServicesModal] Selecciones previas para venta:', {
-        saleId,
-        services: selectedMaintenanceServices,
-        mileage: currentSelection.mileage,
-        totalSelecciones: selectedMaintenanceServices.length
-      });
-      
-      // Construir HTML del modal
-      const mileageValue = currentSelection.mileage || currentMileage || '';
-      const mileageInput = `
-        <div class="mb-4 rounded-xl border border-slate-600/50 dark:border-slate-600/50 theme-light:border-sky-200 bg-slate-800/40 dark:bg-slate-800/40 theme-light:bg-sky-50/80 p-4 border-l-4 border-l-cyan-500 dark:border-l-cyan-400 theme-light:border-l-cyan-600">
-          <label class="block text-sm font-semibold text-white dark:text-white theme-light:text-slate-900 mb-2 flex items-center gap-2"><span aria-hidden="true">🛣️</span> Kilometraje actual del vehículo</label>
-          <input 
-            type="number" 
-            id="maintenance-mileage" 
-            value="${mileageValue}" 
-            placeholder="Ej: 50000"
-            class="w-full px-3 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-white border border-slate-600 dark:border-slate-600 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500"
-          />
-          <p class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mt-1">Ingresa el kilometraje actual para actualizar la planilla</p>
-        </div>
-      `;
-
-      // Función para identificar servicios prioritarios (cambio de aceite, filtro aire, filtro aceite, filtro motor)
-      const isPriorityService = (service) => {
-        const name = (service.serviceName || '').toLowerCase();
-        return name.includes('cambio de aceite') || 
-               name.includes('cambio filtro de aire') || 
-               name.includes('cambio filtro aire') ||
-               name.includes('cambio filtro de aceite') ||
-               name.includes('cambio filtro aceite') ||
-               name.includes('cambio filtro de motor') ||
-               name.includes('cambio filtro motor') ||
-               service.priority === 1;
-      };
-      
-      // Separar servicios prioritarios, comunes y otros
-      const priorityServices = templates.filter(isPriorityService);
-      const commonServices = templates.filter(t => !isPriorityService(t) && (t.isCommon || t.priority <= 20));
-      const otherServices = templates.filter(t => !isPriorityService(t) && !t.isCommon && t.priority > 20);
-      
-      // Ordenar servicios prioritarios: cambio de aceite primero, luego filtro aire, luego filtro motor, luego filtro aceite
-      priorityServices.sort((a, b) => {
-        const nameA = (a.serviceName || '').toLowerCase();
-        const nameB = (b.serviceName || '').toLowerCase();
-        
-        // Cambio de aceite primero
-        if (nameA.includes('cambio de aceite') && !nameB.includes('cambio de aceite')) return -1;
-        if (!nameA.includes('cambio de aceite') && nameB.includes('cambio de aceite')) return 1;
-        
-        // Filtro aire segundo
-        if (nameA.includes('filtro de aire') && !nameB.includes('filtro de aire')) return -1;
-        if (!nameA.includes('filtro de aire') && nameB.includes('filtro de aire')) return 1;
-        
-        // Filtro motor tercero
-        if (nameA.includes('filtro de motor') && !nameB.includes('filtro de motor')) return -1;
-        if (!nameA.includes('filtro de motor') && nameB.includes('filtro de motor')) return 1;
-        
-        // Filtro aceite cuarto
-        if (nameA.includes('filtro de aceite') && !nameB.includes('filtro de aceite')) return -1;
-        if (!nameA.includes('filtro de aceite') && nameB.includes('filtro de aceite')) return 1;
-        
-        return (a.priority || 100) - (b.priority || 100);
-      });
-      
-      // Ordenar comunes y otros por prioridad
-      commonServices.sort((a, b) => (a.priority || 100) - (b.priority || 100));
-      otherServices.sort((a, b) => (a.priority || 100) - (b.priority || 100));
-      
-      // Estado para búsqueda y filtrado
-      let filteredTemplates = templates;
-      let searchTerm = '';
-      
-      const filterTemplates = (term) => {
-        searchTerm = term.toLowerCase().trim();
-        if (!searchTerm) {
-          filteredTemplates = templates;
-        } else {
-          filteredTemplates = templates.filter(t => 
-            t.serviceName.toLowerCase().includes(searchTerm) ||
-            (t.system || '').toLowerCase().includes(searchTerm) ||
-            (t.notes || '').toLowerCase().includes(searchTerm) ||
-            (t.serviceId || '').toLowerCase().includes(searchTerm)
-          );
-        }
-        
-        // Re-renderizar servicios
-        const servicesContainer = document.getElementById('maintenance-services-container');
-        if (servicesContainer) {
-          // Obtener selecciones actuales para restaurar checkboxes
-          // saleId y currentSelection ya están declarados en el scope superior
-          const currentSelectedServices = currentSelection.services || [];
-          
-          // Separar servicios prioritarios, comunes y otros del conjunto filtrado
-          const filteredPriority = filteredTemplates.filter(isPriorityService);
-          const filteredCommon = filteredTemplates.filter(t => !isPriorityService(t) && (t.isCommon || t.priority <= 20));
-          const filteredOther = filteredTemplates.filter(t => !isPriorityService(t) && !t.isCommon && t.priority > 20);
-          
-          // Ordenar servicios prioritarios filtrados
-          filteredPriority.sort((a, b) => {
-            const nameA = (a.serviceName || '').toLowerCase();
-            const nameB = (b.serviceName || '').toLowerCase();
-            
-            // Cambio de aceite primero
-            if (nameA.includes('cambio de aceite') && !nameB.includes('cambio de aceite')) return -1;
-            if (!nameA.includes('cambio de aceite') && nameB.includes('cambio de aceite')) return 1;
-            
-            // Filtro aire segundo
-            if (nameA.includes('filtro de aire') && !nameB.includes('filtro de aire')) return -1;
-            if (!nameA.includes('filtro de aire') && nameB.includes('filtro de aire')) return 1;
-            
-            // Filtro motor tercero
-            if (nameA.includes('filtro de motor') && !nameB.includes('filtro de motor')) return -1;
-            if (!nameA.includes('filtro de motor') && nameB.includes('filtro de motor')) return 1;
-            
-            // Filtro aceite cuarto
-            if (nameA.includes('filtro de aceite') && !nameB.includes('filtro de aceite')) return -1;
-            if (!nameA.includes('filtro de aceite') && nameB.includes('filtro de aceite')) return 1;
-            
-            return (a.priority || 100) - (b.priority || 100);
-          });
-          
-          filteredCommon.sort((a, b) => {
-            if (a.priority === 1) return -1;
-            if (b.priority === 1) return 1;
-            return (a.priority || 100) - (b.priority || 100);
-          });
-          
-          // Función para renderizar con selecciones actuales
-          const renderServiceCardWithSelection = (t, isCommon) => {
-            const wasSelected = currentSelectedServices.includes(t.serviceId);
-            const isChecked = wasSelected || (!currentSelectedServices.length && t.priority === 1);
-            const shortNotes = summarizeText(t.notes || '', 50);
-            return `
-              <label class="maintenance-service-card block relative cursor-pointer group">
-                <input 
-                  type="checkbox" 
-                  value="${t.serviceId}" 
-                  class="maintenance-service-checkbox absolute opacity-0 w-0 h-0 peer"
-                  ${isChecked ? 'checked' : ''}
-                />
-                <div class="bg-gradient-to-br from-slate-800/80 to-slate-900/80 border-2 border-slate-700/50 rounded-xl p-4 transition-all duration-200 peer-checked:border-blue-500 peer-checked:bg-blue-900/20 peer-checked:shadow-lg peer-checked:shadow-blue-500/20 hover:border-slate-600 hover:shadow-md h-full">
-                  <div class="flex items-start gap-3">
-                    <div class="flex-shrink-0 mt-0.5">
-                      <div class="w-6 h-6 rounded-md border-2 border-slate-500/60 dark:border-slate-600 bg-white/10 dark:bg-white/10 theme-light:bg-white flex items-center justify-center transition-all duration-200 peer-checked:bg-blue-600 peer-checked:border-blue-500 group-hover:border-blue-400 theme-light:border-slate-300">
-                        <svg class="w-4 h-4 text-white dark:text-white theme-light:text-white opacity-0 peer-checked:opacity-100 transition-opacity duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
-                        </svg>
-                      </div>
-                    </div>
-                    <div class="flex-1 min-w-0">
-                      <div class="font-semibold text-white mb-1 text-sm leading-tight">${escapeHtml(t.serviceName)}</div>
-                      <div class="flex items-center gap-2 mb-1.5">
-                        <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-300">${escapeHtml(t.system || 'General')}</span>
-                        <span class="text-xs text-slate-400">${formatInterval(t)}</span>
-                      </div>
-                      ${shortNotes ? `<div class="text-xs text-slate-500 leading-relaxed">${escapeHtml(shortNotes)}</div>` : ''}
-                    </div>
-                  </div>
-                </div>
-              </label>
-            `;
-          };
-          
-          servicesContainer.innerHTML = `
-            ${filteredPriority.length > 0 ? `
-              <div class="mb-4">
-                <p class="text-xs text-slate-400 mb-3 font-bold uppercase tracking-wide flex items-center gap-2">
-                  <svg class="w-4 h-4 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path>
-                  </svg>
-                  SERVICIOS PRINCIPALES
-                </p>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  ${filteredPriority.map(t => renderServiceCardWithSelection(t, true)).join('')}
-                </div>
-              </div>
-            ` : ''}
-            ${filteredCommon.length > 0 ? `
-              <div class="mb-4">
-                <p class="text-xs text-slate-400 mb-3 font-bold uppercase tracking-wide flex items-center gap-2">
-                  <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                  </svg>
-                  SERVICIOS COMUNES
-                </p>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  ${filteredCommon.map(t => renderServiceCardWithSelection(t, true)).join('')}
-                </div>
-              </div>
-            ` : ''}
-            ${filteredOther.length > 0 ? `
-              <div class="mt-4">
-                <p class="text-xs text-slate-400 mb-3 font-bold uppercase tracking-wide flex items-center gap-2">
-                  <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-                  </svg>
-                  OTROS SERVICIOS
-                </p>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  ${filteredOther.map(t => renderServiceCardWithSelection(t, false)).join('')}
-                </div>
-              </div>
-            ` : ''}
-            ${filteredTemplates.length === 0 ? `
-              <div class="text-center py-12 text-slate-400">
-                <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                </svg>
-                <p class="font-medium">No se encontraron servicios</p>
-                <p class="text-xs mt-2">Intenta con otros términos de búsqueda.</p>
-              </div>
-            ` : ''}
-          `;
-        }
-      };
-
-      // Función para resumir texto
-      const summarizeText = (text, maxLength = 60) => {
-        if (!text) return '';
-        if (text.length <= maxLength) return text;
-        return text.substring(0, maxLength).trim() + '...';
-      };
-
-      // Función para formatear intervalo
-      const formatInterval = (t) => {
-        const parts = [];
-        if (t.mileageInterval) parts.push(`${t.mileageInterval.toLocaleString()} km`);
-        if (t.monthsInterval) parts.push(`${t.monthsInterval} meses`);
-        return parts.join(' / ') || 'Por inspección';
-      };
-
-      const renderServiceCard = (t, isCommon = true) => {
-        // Verificar si este servicio ya estaba seleccionado previamente
-        // Usar el array de selecciones guardadas
-        const wasSelected = selectedMaintenanceServices && selectedMaintenanceServices.includes(t.serviceId);
-        // Solo marcar como checked si estaba seleccionado previamente O si es cambio de aceite (prioridad 1) y no hay selecciones previas
-        const isChecked = wasSelected || (!selectedMaintenanceServices.length && t.priority === 1);
-        const shortNotes = summarizeText(t.notes || '', 50);
-        return `
-          <label class="maintenance-service-card block relative cursor-pointer group">
-            <input 
-              type="checkbox" 
-              value="${t.serviceId}" 
-              class="maintenance-service-checkbox absolute opacity-0 w-0 h-0 peer"
-              ${isChecked ? 'checked' : ''}
-            />
-            <div class="bg-gradient-to-br from-slate-800/80 to-slate-900/80 border-2 border-slate-700/50 rounded-xl p-4 transition-all duration-200 peer-checked:border-blue-500 peer-checked:bg-blue-900/20 peer-checked:shadow-lg peer-checked:shadow-blue-500/20 hover:border-slate-600 hover:shadow-md h-full">
-              <div class="flex items-start gap-3">
-                <!-- Checkbox personalizado -->
-                <div class="flex-shrink-0 mt-0.5">
-                  <div class="w-6 h-6 rounded-md border-2 border-slate-500/60 dark:border-slate-600 bg-white/10 dark:bg-white/10 theme-light:bg-white flex items-center justify-center transition-all duration-200 peer-checked:bg-blue-600 peer-checked:border-blue-500 group-hover:border-blue-400 theme-light:border-slate-300">
-                    <svg class="w-4 h-4 text-white dark:text-white theme-light:text-white opacity-0 peer-checked:opacity-100 transition-opacity duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
-                    </svg>
-                  </div>
-                </div>
-                <!-- Contenido -->
-                <div class="flex-1 min-w-0">
-                  <div class="font-semibold text-white mb-1 text-sm leading-tight">${escapeHtml(t.serviceName)}</div>
-                  <div class="flex items-center gap-2 mb-1.5">
-                    <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-300">${escapeHtml(t.system || 'General')}</span>
-                    <span class="text-xs text-slate-400">${formatInterval(t)}</span>
-                  </div>
-                  ${shortNotes ? `<div class="text-xs text-slate-500 leading-relaxed">${escapeHtml(shortNotes)}</div>` : ''}
-                </div>
-              </div>
-            </div>
-          </label>
-        `;
-      };
-      
-      const servicesHTML = `
-        <div class="mb-4">
-          <div class="flex items-center justify-between mb-3">
-            <label class="block text-sm font-semibold text-white dark:text-white theme-light:text-slate-900 flex items-center gap-2"><span aria-hidden="true">🔩</span> Servicios realizados</label>
-          </div>
-          
-          <!-- Barra de búsqueda -->
-          <div class="mb-4 relative">
-            <input 
-              type="text" 
-              id="maintenance-search" 
-              placeholder="Buscar servicio..." 
-              class="w-full px-4 py-2.5 bg-slate-800/50 dark:bg-slate-800/50 theme-light:bg-white border border-slate-600 dark:border-slate-600 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all pr-10"
-            />
-            <svg class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-            </svg>
-          </div>
-          
-          <div class="max-h-[500px] overflow-y-auto custom-scrollbar pr-2" id="maintenance-services-container">
-            ${priorityServices.length > 0 ? `
-              <div class="mb-4">
-                <p class="text-xs text-slate-400 mb-3 font-bold uppercase tracking-wide flex items-center gap-2">
-                  <svg class="w-4 h-4 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path>
-                  </svg>
-                  SERVICIOS PRINCIPALES
-                </p>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  ${priorityServices.map(t => renderServiceCard(t, true)).join('')}
-                </div>
-              </div>
-            ` : ''}
-            ${commonServices.length > 0 ? `
-              <div class="mb-4">
-                <p class="text-xs text-slate-400 mb-3 font-bold uppercase tracking-wide flex items-center gap-2">
-                  <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                  </svg>
-                  SERVICIOS COMUNES
-                </p>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  ${commonServices.map(t => renderServiceCard(t, true)).join('')}
-                </div>
-              </div>
-            ` : ''}
-            ${otherServices.length > 0 ? `
-              <div class="mt-4">
-                <p class="text-xs text-slate-400 mb-3 font-bold uppercase tracking-wide flex items-center gap-2">
-                  <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-                  </svg>
-                  OTROS SERVICIOS
-                </p>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  ${otherServices.map(t => renderServiceCard(t, false)).join('')}
-                </div>
-              </div>
-            ` : ''}
-            ${templates.length === 0 ? `
-              <div class="text-center py-12 text-slate-400">
-                <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-                </svg>
-                <p class="font-medium">No hay servicios configurados</p>
-                <p class="text-xs mt-2">Puedes continuar sin seleccionar servicios.</p>
-              </div>
-            ` : ''}
-          </div>
-          <p class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mt-3 flex items-center gap-1">
-            <span aria-hidden="true">💡</span>
-            Selecciona los servicios que se realizaron en esta venta
-          </p>
-        </div>
-      `;
-
-      const modalHTML = `
-        <div class="p-6 flex flex-col h-full max-h-[90vh]">
-          <div class="flex-1 overflow-y-auto overflow-x-hidden modal-body-scroll custom-scrollbar">
-            <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="p-2 bg-blue-600/25 dark:bg-blue-600/25 theme-light:bg-sky-200 rounded-xl shrink-0 text-2xl leading-none" aria-hidden="true">🔧</div>
-                <div class="min-w-0">
-                  <h2 class="text-xl sm:text-2xl font-bold text-white dark:text-white theme-light:text-slate-900 m-0">Servicios de mantenimiento</h2>
-                  <p class="text-sm text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mt-1">Actualiza la planilla de mantenimiento del vehículo</p>
-                </div>
-              </div>
-              <button 
-                id="maintenance-modal-close" 
-                class="px-3 py-2 bg-slate-700/50 dark:bg-slate-700/50 hover:bg-slate-600 dark:hover:bg-slate-600 theme-light:bg-sky-200 theme-light:hover:bg-slate-300 text-white dark:text-white theme-light:text-slate-800 font-medium rounded-lg transition-all duration-200 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 text-sm shrink-0"
-                title="Cerrar modal de servicios"
-              >
-                Cerrar
-              </button>
-            </div>
-            
-            ${mileageInput}
-            ${servicesHTML}
-          </div>
-          
-          <div class="flex gap-3 mt-4 pt-4 border-t border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-200 flex-shrink-0 bg-slate-800/95 dark:bg-slate-800/95 theme-light:bg-sky-50/95 sticky bottom-0 pb-2 -mx-1 px-1">
-            <button 
-              id="maintenance-skip" 
-              class="flex-1 px-4 py-2.5 bg-slate-700/50 dark:bg-slate-700/50 hover:bg-slate-600 dark:hover:bg-slate-600 theme-light:bg-white theme-light:hover:bg-slate-100 text-white dark:text-white theme-light:text-slate-800 font-medium rounded-lg transition-all duration-200 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300"
-            >
-              Omitir
-            </button>
-            <button 
-              type="button"
-              id="maintenance-continue" 
-              class="sales-main-btn flex-1 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-blue-700 dark:from-blue-600 dark:to-blue-700 theme-light:from-blue-500 theme-light:to-blue-600 hover:from-blue-700 hover:to-blue-800 dark:hover:from-blue-700 dark:hover:to-blue-800 theme-light:hover:from-blue-600 theme-light:hover:to-blue-700 text-white font-semibold rounded-lg transition-all duration-200 shadow-lg hover:shadow-xl"
-            >
-              Continuar
-            </button>
-          </div>
-        </div>
-      `;
-
-      body.innerHTML = modalHTML;
-      modal.classList.remove('hidden');
-      
-      // Función helper para cerrar el modal
-      const closeModal = () => {
-        modal.classList.add('hidden');
-        body.innerHTML = '';
-        reject(new Error('Modal cerrado'));
-      };
-      
-      // Función helper para agregar eventos touch y click
-      const addTouchAndClick = (element, handler) => {
-        if (!element) return;
-        element.style.touchAction = 'manipulation';
-        element.style.webkitTapHighlightColor = 'transparent';
-        element.addEventListener('click', handler);
-        element.addEventListener('touchend', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          handler(e);
-        });
-      };
-      
-      // Configurar el botón X (modalClose) para cerrar el modal sin continuar con el flujo
-      const modalCloseBtn = document.getElementById('modalClose');
-      if (modalCloseBtn) {
-        // Remover cualquier handler previo
-        modalCloseBtn.onclick = null;
-        addTouchAndClick(modalCloseBtn, () => {
-          closeModal();
-        });
-      }
-      
-      // Configurar el botón "Cerrar" para hacer lo mismo que el botón X
-      const maintenanceModalCloseBtn = document.getElementById('maintenance-modal-close');
-      if (maintenanceModalCloseBtn) {
-        addTouchAndClick(maintenanceModalCloseBtn, () => {
-          closeModal();
-        });
-      }
-      
-      // Agregar estilos CSS para los checkboxes personalizados y scrollbars si no existen
-      if (!document.getElementById('maintenance-checkbox-styles-v2')) {
-        document.getElementById('maintenance-checkbox-styles')?.remove();
-        const style = document.createElement('style');
-        style.id = 'maintenance-checkbox-styles-v2';
-        style.textContent = `
-          .maintenance-service-card input[type="checkbox"]:checked ~ div {
-            border-color: rgb(59, 130, 246) !important;
-            background: rgba(30, 58, 138, 0.2) !important;
-          }
-          .maintenance-service-card input[type="checkbox"]:checked ~ div .w-6 {
-            background-color: rgb(37, 99, 235) !important;
-            border-color: rgb(37, 99, 235) !important;
-          }
-          .maintenance-service-card:hover .w-6 {
-            border-color: rgb(96, 165, 250) !important;
-          }
-        `;
-        document.head.appendChild(style);
-      }
-
-      // Event listener para búsqueda
-      const searchInput = document.getElementById('maintenance-search');
-      if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-          const term = e.target.value.trim();
-          filterTemplates(term);
-        });
-      }
-      
-      // Event listeners (saleId y currentSelection ya están declarados arriba)
-      const skipBtn = document.getElementById('maintenance-skip');
-      if (skipBtn) {
-        const handleSkip = () => {
-          // Limpiar selecciones para esta venta en ambos lugares
-          if (maintenanceSelections[saleId]) {
-            maintenanceSelections[saleId].services = [];
-            maintenanceSelections[saleId].mileage = null;
-          }
-          currentSelection.services = [];
-          currentSelection.mileage = null;
-          console.log('[maintenance-skip] Selecciones limpiadas para venta:', saleId);
-          modal.classList.add('hidden');
-          body.innerHTML = '';
-          // Cerrar el modal sin continuar con el flujo de pago
-          reject(new Error('Servicios omitidos'));
-        };
-        addTouchAndClick(skipBtn, handleSkip);
-      }
-
-      const continueBtn = document.getElementById('maintenance-continue');
-      if (continueBtn) {
-        const handleContinue = async () => {
-        // Obtener servicios seleccionados
-        const checkboxes = body.querySelectorAll('.maintenance-service-checkbox:checked');
-        const selectedServices = Array.from(checkboxes).map(cb => cb.value);
-        
-        // Obtener kilometraje
-        const mileageInput = document.getElementById('maintenance-mileage');
-        const mileageValue = mileageInput ? Number(mileageInput.value) : null;
-        const finalMileage = Number.isFinite(mileageValue) && mileageValue > 0 ? mileageValue : null;
-        
-        // GUARDAR directamente en el objeto de selecciones para esta venta
-        // Asegurar que se guarde correctamente
-        if (!maintenanceSelections[saleId]) {
-          maintenanceSelections[saleId] = { services: [], mileage: null };
-        }
-        maintenanceSelections[saleId].services = [...selectedServices]; // Copiar array
-        maintenanceSelections[saleId].mileage = finalMileage;
-        
-        // También actualizar currentSelection para consistencia
-        currentSelection.services = [...selectedServices];
-        currentSelection.mileage = finalMileage;
-        
-        // Debug: mostrar lo que se está guardando
-        console.log('[maintenance-continue] Guardando selecciones:', {
-          saleId,
-          services: selectedServices,
-          mileage: finalMileage,
-          totalSelecciones: selectedServices.length,
-          maintenanceSelections: maintenanceSelections[saleId],
-          guardadoEn: maintenanceSelections[saleId]
-        });
-        
-        // Guardar en variables locales para uso en el código siguiente
-        const selectedMaintenanceServices = selectedServices;
-        const saleMileage = finalMileage;
-        
-        // Si se seleccionó cambio de aceite, preguntar aceite y generar sticker
-        // Buscar por nombre también, no solo por prioridad
-        const oilChangeService = templates.find(t => {
-          const name = (t.serviceName || '').toLowerCase();
-          return (t.priority === 1 || name.includes('cambio de aceite')) && 
-                 selectedMaintenanceServices.includes(t.serviceId);
-        });
-        if (oilChangeService) {
-          try {
-            // Usar el kilometraje de la venta o el del vehículo actual
-            const finalMileage = saleMileage || current.vehicle?.mileage || null;
-            
-            if (!finalMileage) {
-              alert('Por favor ingresa el kilometraje actual para generar el sticker de cambio de aceite.');
-              return; // No cerrar el modal, permitir que el usuario ingrese el kilometraje
-            }
-            
-            // Preguntar aceite utilizado antes de generar PDF
-            const oilType = await showOilTypeModal();
-            if (oilType === null) {
-              // Usuario canceló, continuar sin generar sticker
-              modal.classList.add('hidden');
-              setTimeout(() => resolve(), 100);
-              return;
-            }
-            
-            // Obtener próximo kilometraje desde la planilla o calcular
-            // Asegurar que mileageInterval sea un número (puede venir como string)
-            let defaultInterval = 10000;
-            if (oilChangeService.mileageInterval) {
-              if (typeof oilChangeService.mileageInterval === 'string') {
-                // Remover puntos de separación de miles y convertir a número
-                defaultInterval = Number(oilChangeService.mileageInterval.replace(/\./g, '').replace(',', '.')) || 10000;
-              } else {
-                defaultInterval = Number(oilChangeService.mileageInterval) || 10000;
-              }
-            }
-            let nextServiceMileage = finalMileage + defaultInterval;
-            
-            // Intentar obtener desde la planilla si está disponible
-            try {
-              const scheduleResponse = await fetch(`${API.base || ''}/api/v1/maintenance/templates?vehicleId=${current.vehicle?.vehicleId || ''}`, {
-                headers: {
-                  'Authorization': API.token.get() ? `Bearer ${API.token.get()}` : ''
-                }
-              });
-              if (scheduleResponse.ok) {
-                const scheduleData = await scheduleResponse.json();
-                const serviceInSchedule = scheduleData.templates?.find(t => t.serviceId === oilChangeService.serviceId);
-                if (serviceInSchedule && serviceInSchedule.mileageInterval) {
-                  // Asegurar que mileageInterval sea un número
-                  let interval = serviceInSchedule.mileageInterval;
-                  if (typeof interval === 'string') {
-                    // Remover puntos de separación de miles y convertir a número
-                    interval = Number(interval.replace(/\./g, '').replace(',', '.')) || defaultInterval;
-                  } else {
-                    interval = Number(interval) || defaultInterval;
-                  }
-                  nextServiceMileage = finalMileage + interval;
-                  console.log('[Sticker] Intervalo obtenido desde planilla:', {
-                    original: serviceInSchedule.mileageInterval,
-                    parsed: interval,
-                    finalMileage,
-                    nextServiceMileage
-                  });
-                }
-              }
-            } catch (err) {
-              console.warn('No se pudo obtener intervalo desde planilla, usando valor por defecto:', err);
-            }
-            
-            // Obtener placa del vehículo (puede estar en diferentes lugares)
-            let vehiclePlate = '';
-            if (current.vehicle?.plate) {
-              vehiclePlate = current.vehicle.plate;
-            } else if (current.vehicle?.vehicleId) {
-              // Intentar obtener desde el vehículo completo si está disponible
-              try {
-                const vehicleResponse = await fetch(`${API.base || ''}/api/v1/vehicles/${current.vehicle.vehicleId}`, {
-                  headers: {
-                    'Authorization': API.token.get() ? `Bearer ${API.token.get()}` : ''
-                  }
-                });
-                if (vehicleResponse.ok) {
-                  const vehicleData = await vehicleResponse.json();
-                  vehiclePlate = vehicleData.vehicle?.plate || vehicleData.plate || '';
-                }
-              } catch (err) {
-                console.warn('No se pudo obtener placa desde vehículo:', err);
-              }
-            }
-            
-            // Validar que tengamos todos los datos necesarios
-            if (!vehiclePlate) {
-              alert('No se pudo obtener la placa del vehículo. Por favor, verifica que la venta tenga un vehículo asociado.');
-              return;
-            }
-            
-            if (!oilType || !oilType.trim()) {
-              alert('Por favor ingresa el tipo de aceite utilizado.');
-              return;
-            }
-            
-            // Generar sticker PDF
-            const stickerData = {
-              saleId: current._id,
-              vehicleId: current.vehicle?.vehicleId || null,
-              plate: vehiclePlate.trim().toUpperCase(),
-              mileage: Number(finalMileage),
-              nextServiceMileage: Number(nextServiceMileage),
-              oilType: oilType.trim()
-            };
-            
-            console.log('Datos del sticker a enviar:', stickerData);
-            
-            // Llamar al endpoint para generar PDF
-            const apiBase = API.base || '';
-            const token = API.token.get();
-            console.log('📤 Enviando solicitud para generar sticker:', {
-              url: `${apiBase}/api/v1/maintenance/generate-oil-change-sticker`,
-              data: stickerData
-            });
-            
-            try {
-              const response = await fetch(`${apiBase}/api/v1/maintenance/generate-oil-change-sticker`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': token ? `Bearer ${token}` : '',
-                  'Accept': 'application/pdf'
-                },
-                body: JSON.stringify(stickerData)
-              });
-              
-              console.log('📥 Respuesta del servidor:', {
-                ok: response.ok,
-                status: response.status,
-                statusText: response.statusText,
-                contentType: response.headers.get('content-type'),
-                contentDisposition: response.headers.get('content-disposition')
-              });
-              
-              if (!response.ok) {
-                const errorText = await response.text();
-                console.error('❌ Error generando sticker:', {
-                  status: response.status,
-                  statusText: response.statusText,
-                  error: errorText
-                });
-                alert(`Error al generar el sticker (${response.status}): ${errorText}`);
-                return;
-              }
-              
-              // Verificar que la respuesta sea un PDF
-              const contentType = response.headers.get('content-type') || '';
-              if (!contentType.includes('application/pdf')) {
-                const text = await response.text();
-                console.error('❌ Respuesta no es un PDF:', { contentType, text });
-                alert('Error: El servidor no devolvió un PDF válido. Por favor, intenta nuevamente.');
-                return;
-              }
-              
-              // Descargar PDF
-              const blob = await response.blob();
-              console.log('📄 PDF generado, tamaño:', blob.size, 'bytes', 'tipo:', blob.type);
-              
-              if (blob.size === 0) {
-                console.error('❌ El PDF generado está vacío');
-                alert('Error: El PDF generado está vacío. Por favor, intenta nuevamente.');
-                return;
-              }
-              
-              // Crear URL del blob y descargar
-              const url = window.URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.style.display = 'none';
-              
-              // Nombre del archivo: ACEITE - [PLACA]
-              const plate = current.vehicle?.plate || 'SIN-PLACA';
-              a.download = `ACEITE - ${plate}.pdf`;
-              
-              document.body.appendChild(a);
-              a.click();
-              
-              // Limpiar después de un breve delay
-              setTimeout(() => {
-                document.body.removeChild(a);
-                window.URL.revokeObjectURL(url);
-                console.log('✅ Sticker descargado exitosamente');
-              }, 100);
-              
-            } catch (fetchErr) {
-              console.error('❌ Error en la petición fetch:', fetchErr);
-              alert(`Error de conexión al generar el sticker: ${fetchErr.message}. Por favor, verifica tu conexión e intenta nuevamente.`);
-            }
-          } catch (err) {
-            console.error('Error generando sticker de cambio de aceite:', err);
-            alert(`Error al generar el sticker: ${err.message || 'Error desconocido'}. Por favor, intenta nuevamente.`);
-            // No bloquear el flujo si falla la generación del sticker
-          }
-        }
-        
-        // Los datos ya están guardados en currentSelection (maintenanceSelections[saleId])
-        // que se usará al cerrar la venta
-        
-        modal.classList.add('hidden');
-        body.innerHTML = '';
-        // Resolver la promesa para continuar con el flujo de pago
-        resolve();
-        };
-        addTouchAndClick(continueBtn, handleContinue);
-      }
-    }).catch(err => {
-      console.error('Error cargando plantillas de mantenimiento:', err);
-      // Si hay error, rechazar para cerrar el modal
-      reject(err);
-    });
+function showSalesNoticeModal(title, message) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'fixed inset-0 bg-black/70 dark:bg-black/70 theme-light:bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+    overlay.style.zIndex = '10000';
+    overlay.innerHTML = `
+      <div class="bg-slate-800/95 dark:bg-slate-800/95 theme-light:bg-white rounded-2xl shadow-2xl border border-slate-700/50 theme-light:border-slate-300 w-full max-w-md p-6">
+        <h3 class="text-xl font-bold text-white dark:text-white theme-light:text-slate-900 m-0">${title}</h3>
+        <p class="text-sm text-slate-300 dark:text-slate-300 theme-light:text-slate-700 mt-3 mb-6">${message}</p>
+        <button type="button" id="sales-notice-ok" class="w-full px-4 py-3 bg-gradient-to-r from-violet-600 to-purple-700 text-white font-semibold rounded-lg">Entendido</button>
+      </div>`;
+    document.body.appendChild(overlay);
+    const close = () => { overlay.remove(); resolve(); };
+    overlay.querySelector('#sales-notice-ok').addEventListener('click', close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   });
+}
+
+function showOilIntervalModal() {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'fixed inset-0 bg-black/70 dark:bg-black/70 theme-light:bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+    overlay.style.zIndex = '10000';
+    overlay.innerHTML = `
+      <div class="bg-slate-800/95 dark:bg-slate-800/95 theme-light:bg-white rounded-2xl shadow-2xl border border-slate-700/50 theme-light:border-slate-300 w-full max-w-md p-6">
+        <h3 class="text-xl font-bold text-white dark:text-white theme-light:text-slate-900 m-0">Próximo cambio</h3>
+        <p class="text-sm text-slate-300 dark:text-slate-300 theme-light:text-slate-700 mt-3 mb-5">Elige el intervalo para el sticker.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button type="button" data-interval="5000" class="px-4 py-3 bg-gradient-to-r from-violet-600 to-purple-700 text-white font-semibold rounded-lg">5.000 km</button>
+          <button type="button" data-interval="10000" class="px-4 py-3 bg-gradient-to-r from-violet-600 to-purple-700 text-white font-semibold rounded-lg">10.000 km</button>
+        </div>
+        <button type="button" id="oil-interval-cancel" class="w-full mt-3 px-4 py-3 bg-slate-700/60 theme-light:bg-slate-200 text-white theme-light:text-slate-900 font-semibold rounded-lg">Cancelar</button>
+      </div>`;
+    document.body.appendChild(overlay);
+    const close = (value) => { overlay.remove(); resolve(value); };
+    overlay.querySelectorAll('[data-interval]').forEach((btn) => {
+      btn.addEventListener('click', () => close(Number(btn.dataset.interval)));
+    });
+    overlay.querySelector('#oil-interval-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
+  });
+}
+
+function collectOilViscosities(texts) {
+  const found = new Set();
+  for (const text of texts) {
+    const raw = String(text || '');
+    OIL_VISCOSITY_RE.lastIndex = 0;
+    let match;
+    while ((match = OIL_VISCOSITY_RE.exec(raw))) {
+      found.add(`${match[1]}W${match[2]}`);
+    }
+  }
+  return [...found];
+}
+
+async function detectSaleOilType(sale) {
+  const texts = [];
+  for (const item of sale?.items || []) {
+    texts.push(item?.name, item?.sku);
+    if (item?.source === 'price' && item?.refId) {
+      const price = await getPriceEntryCached(item.refId);
+      if (price?.type === 'combo' && Array.isArray(price.comboProducts)) {
+        for (const product of price.comboProducts) {
+          texts.push(product?.name, product?.itemId?.name, product?.itemId?.sku);
+        }
+      }
+    }
+  }
+  for (const slot of sale?.openSlots || []) {
+    texts.push(slot?.slotName, slot?.completedMeta?.name, slot?.completedMeta?.itemName);
+  }
+  const viscosities = collectOilViscosities(texts);
+  return viscosities.length === 1 ? viscosities[0] : '';
+}
+
+async function downloadOilChangeSticker(sale, oilType, intervalKm) {
+  const plate = String(sale?.vehicle?.plate || '').trim().toUpperCase();
+  const mileage = Number(sale?.vehicle?.mileage);
+  if (!plate) {
+    alert('No se pudo obtener la placa del vehículo. Por favor, verifica que la venta tenga un vehículo asociado.');
+    return;
+  }
+  const stickerData = {
+    saleId: sale._id,
+    vehicleId: sale.vehicle?.vehicleId || null,
+    plate,
+    mileage,
+    nextServiceMileage: mileage + intervalKm,
+    oilType: String(oilType || '').trim()
+  };
+  const apiBase = API.base || '';
+  const token = API.token.get();
+  const response = await fetch(`${apiBase}/api/v1/maintenance/generate-oil-change-sticker`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': token ? `Bearer ${token}` : '',
+      'Accept': 'application/pdf'
+    },
+    body: JSON.stringify(stickerData)
+  });
+  if (!response.ok) {
+    const errorText = await response.text();
+    alert(`Error al generar el sticker (${response.status}): ${errorText}`);
+    return;
+  }
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/pdf')) {
+    alert('Error: El servidor no devolvió un PDF válido. Por favor, intenta nuevamente.');
+    return;
+  }
+  const blob = await response.blob();
+  if (!blob.size) {
+    alert('Error: El PDF generado está vacío. Por favor, intenta nuevamente.');
+    return;
+  }
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ACEITE - ${plate}.pdf`;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  }, 100);
+}
+
+async function startOilChangeReminder() {
+  if (!current) return;
+  if (!current?.vehicle?.vehicleId && !current?.vehicle?.plate) {
+    alert('Esta venta no tiene un vehículo asociado. Agrega un vehículo primero.');
+    return;
+  }
+  const mileage = Number(current.vehicle?.mileage);
+  if (!Number.isFinite(mileage) || mileage <= 0) {
+    await showSalesNoticeModal('No hay km', 'Esta venta no tiene kilometraje. Agrégalo en los datos del vehículo.');
+    return;
+  }
+  const suggestedOil = await detectSaleOilType(current);
+  const oilType = await showOilTypeModal(suggestedOil);
+  if (oilType === null) return;
+  const intervalKm = await showOilIntervalModal();
+  if (!intervalKm) return;
+  try {
+    await downloadOilChangeSticker(current, oilType, intervalKm);
+  } catch (err) {
+    alert(`Error al generar el sticker: ${err.message || 'Error desconocido'}. Por favor, intenta nuevamente.`);
+  }
 }
 
 function getLaborLineItemName(tr) {
@@ -3773,19 +3139,6 @@ function fillCloseModal(){
         return;
       }
       
-      // Obtener selecciones de mantenimiento para esta venta
-      const saleId = current?._id ? String(current._id) : 'current';
-      const maintenanceSelection = maintenanceSelections[saleId] || { services: [], mileage: null };
-      
-      // Debug: mostrar lo que se está enviando al cerrar la venta
-      console.log('[closeSale] Selecciones de mantenimiento para cerrar venta:', {
-        saleId,
-        services: maintenanceSelection.services,
-        mileage: maintenanceSelection.mileage,
-        totalSelecciones: maintenanceSelection.services?.length || 0,
-        maintenanceSelections: maintenanceSelections
-      });
-      
       const payload = {
         paymentMethods: paymentMethodsToSend,
         incomeTag,
@@ -3794,9 +3147,7 @@ function fillCloseModal(){
         laborPercent: laborPercentValue,
         laborCommissions: comm,
         total: total, // Enviar el total para que el backend pueda validarlo
-        // Servicios de mantenimiento seleccionados
-        completedMaintenanceServices: maintenanceSelection.services || [],
-        mileage: maintenanceSelection.mileage || null
+        mileage: current?.vehicle?.mileage || null
       };
       const closeResult = await API.sales.close(current._id, payload);
       document.getElementById('modal')?.classList.add('hidden');
@@ -3922,7 +3273,7 @@ function showCloseSaleSummaryPopup(closeResult, closedSale) {
 
 // Función helper para escapar HTML
 // Función para mostrar modal de tipo de aceite
-function showOilTypeModal() {
+function showOilTypeModal(defaultValue = '') {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'fixed inset-0 bg-black/70 dark:bg-black/70 theme-light:bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4';
@@ -3952,6 +3303,7 @@ function showOilTypeModal() {
           <input
             type="text"
             id="oilTypeInput"
+            value="${escapeHtml(defaultValue || '')}"
             placeholder="Ej: 5W-30, 10W-40, etc."
             class="w-full px-4 py-3 bg-slate-900/70 dark:bg-slate-900/70 theme-light:bg-white border-2 border-slate-600 dark:border-slate-600 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 text-lg font-semibold focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 transition-all"
             autofocus
@@ -11733,28 +11085,17 @@ export function initSales(){
     openSpecialNotesModal();
   });
 
-  // Botón para abrir modal de servicios de mantenimiento
+  // Botón de recordatorio de cambio de aceite
   const maintenanceBtn = document.getElementById('sales-maintenance-services');
   if (maintenanceBtn) {
-    // Función para manejar la apertura del modal
     const handleOpenModal = async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      
-      if (!current) return;
-      if (!current?.vehicle?.vehicleId && !current?.vehicle?.plate) {
-        alert('Esta venta no tiene un vehículo asociado. Agrega un vehículo primero.');
-        return;
-      }
       try {
-        await openMaintenanceServicesModal();
-        // El modal se cierra independientemente, no necesita hacer nada más
+        await startOilChangeReminder();
       } catch (err) {
-        // Ignorar errores de cierre normal del modal
-        if (err?.message !== 'Modal cerrado' && err?.message !== 'Servicios omitidos' && err?.message !== 'Servicios procesados') {
-          console.error('Error abriendo modal de servicios de mantenimiento:', err);
-          alert('Error al abrir servicios de mantenimiento: ' + (err.message || 'Error desconocido'));
-        }
+        console.error('Error generando recordatorio de cambio de aceite:', err);
+        alert('Error al generar el recordatorio: ' + (err.message || 'Error desconocido'));
       }
     };
     

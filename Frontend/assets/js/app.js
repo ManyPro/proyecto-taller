@@ -2,14 +2,13 @@
    Orquestador de la UI: login, tabs y boot de módulos (notas, inventario, cotizaciones, precios, ventas)
 */
 
-import { initNotes } from "./notes.js?v=20261229f";
+import { initNotes } from "./notes.js?v=20261229g";
 import { initInventory } from "./inventory.js";
 import { initQuotes } from "./quotes.js";
 import { API } from "./api.esm.js";
 import { initPrices } from "./prices.js";
 import { initSales } from "./sales.js";
 import { initCashFlow } from "./cashflow.js";
-import { initChats } from "./chats.js";
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from "./feature-gating.js";
 import { setupAutocorrectForSelector, setupAutocorrect } from "./autocorrect.js";
 
@@ -506,9 +505,6 @@ function refreshActiveTab(tab){
         break;
       case 'notas':
         if(document.getElementById('notes-main')) initNotes();
-        break;
-      case 'chats':
-        if(document.getElementById('tab-chats')) initChats();
         break;
       case 'precios':
         if(document.getElementById('prices-main')) initPrices();
