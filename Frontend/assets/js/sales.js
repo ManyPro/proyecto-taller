@@ -2,7 +2,7 @@ import { API } from './api.esm.js';
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from './feature-gating.js';
 import { setupNumberInputsPasteHandler, setupNumberInputPasteHandler } from './number-utils.js';
 import { priceTemplatePickerHtml, oneTimeSaveToggleHtml, bindPriceTemplatePicker, bindSaveToListToggle, isSaveToListEnabled, fillStandardPriceFields, applyLinkedProductUI, normalizeComboProduct } from './priceCreateExtras.js';
-import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261229d';
+import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261229e';
 
 function revealLatestInventoryLine() {
   const rows = document.querySelectorAll('.sale-row-inventory');
@@ -2638,32 +2638,6 @@ function buildCloseModalContent(){
         </table>
       </div>
     </div>
-    <div id="cv-investment-block" class="bg-slate-800/50 dark:bg-slate-800/50 theme-light:bg-sky-100 rounded-lg border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 border-l-4 border-l-amber-500 dark:border-l-amber-500 theme-light:border-l-amber-600 p-4 mb-4 shadow-sm">
-      <div class="flex justify-between items-center mb-4">
-        <label class="block text-base font-bold text-white dark:text-white theme-light:text-slate-900 mb-1 flex items-center gap-2"><span aria-hidden="true">📈</span> Inversión</label>
-      </div>
-      <div class="flex gap-2 mb-3">
-        <input id="cv-investment-amount" type="number" min="0" step="0.01" placeholder="Valor de inversión (opcional)" class="flex-1 px-3 py-2 bg-slate-700/50 dark:bg-slate-700/50 theme-light:bg-sky-50 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-400" />
-        <button id="cv-add-investment-from-list" type="button" class="sales-main-btn px-4 py-2 bg-gradient-to-r from-orange-600 to-orange-700 dark:from-orange-600 dark:to-orange-700 theme-light:from-orange-500 theme-light:to-orange-600 hover:from-orange-700 hover:to-orange-800 dark:hover:from-orange-700 dark:hover:to-orange-800 theme-light:hover:from-orange-600 theme-light:hover:to-orange-700 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-200 text-sm whitespace-nowrap">📋 Desde lista</button>
-      </div>
-      <div id="cv-investment-prices-menu" class="hidden mt-4 p-4 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-sky-50 rounded-lg border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300">
-        <div class="flex justify-between items-center mb-3">
-          <h4 class="text-sm font-semibold text-white dark:text-white theme-light:text-slate-900">Lista de precios de inversión</h4>
-          <button id="cv-close-investment-menu" type="button" class="px-3 py-1.5 text-xs bg-slate-700/50 dark:bg-slate-700/50 hover:bg-slate-700 dark:hover:bg-slate-700 theme-light:bg-sky-200 theme-light:hover:bg-slate-300 text-white dark:text-white theme-light:text-slate-700 rounded-lg transition-colors duration-200 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300">✕ Cerrar</button>
-        </div>
-        <div class="mb-3">
-          <input id="cv-investment-search" type="text" placeholder="Buscar por nombre..." class="w-full px-3 py-2 bg-slate-800/50 dark:bg-slate-800/50 theme-light:bg-white border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-400" />
-        </div>
-        <div id="cv-investment-prices-list" class="space-y-2 mb-3 max-h-64 overflow-y-auto custom-scrollbar">
-          <div class="text-center py-4 text-slate-400 dark:text-slate-400 theme-light:text-slate-600 text-sm">Cargando...</div>
-        </div>
-        <div id="cv-investment-pagination" class="flex justify-between items-center text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600">
-          <button id="cv-investment-prev" class="px-3 py-1.5 bg-slate-700/50 dark:bg-slate-700/50 hover:bg-slate-700 dark:hover:bg-slate-700 theme-light:bg-sky-200 theme-light:hover:bg-slate-300 text-white dark:text-white theme-light:text-slate-700 rounded-lg transition-colors duration-200 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed" disabled>← Anterior</button>
-          <span id="cv-investment-page-info">Página 1 de 1</span>
-          <button id="cv-investment-next" class="px-3 py-1.5 bg-slate-700/50 dark:bg-slate-700/50 hover:bg-slate-700 dark:hover:bg-slate-700 theme-light:bg-sky-200 theme-light:hover:bg-slate-300 text-white dark:text-white theme-light:text-slate-700 rounded-lg transition-colors duration-200 border border-slate-600/50 dark:border-slate-600/50 theme-light:border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed" disabled>Siguiente →</button>
-        </div>
-      </div>
-    </div>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div class="hidden">
         <label class="block text-sm font-semibold text-white dark:text-white theme-light:text-slate-900 mb-2">Técnico (cierre)</label>
@@ -2748,36 +2722,6 @@ function fillCloseModal(){
     laborTotalEl.innerHTML = `Valor MO acumulado: <strong class="text-white dark:text-white theme-light:text-slate-900">${money(current?.laborValue || 0)}</strong>`;
   }
 
-  // Autocompletar inversión sugerida desde los PriceEntry de la venta (si el input está vacío/0).
-  // Se calcula como suma(priceEntry.investmentValue * qty) para items con source='price'.
-  (async () => {
-    try {
-      const investmentInput = document.getElementById('cv-investment-amount');
-      if (!investmentInput) return;
-      const currentVal = Number(investmentInput.value || 0) || 0;
-      if (currentVal > 0) return; // respetar valor manual / seleccionado desde lista
-
-      const items = Array.isArray(current?.items) ? current.items : [];
-      const priceItems = items.filter(it => String(it?.source || '') === 'price' && it?.refId);
-      if (!priceItems.length) return;
-
-      let sum = 0;
-      for (const it of priceItems) {
-        const pe = await getPriceEntryCached(it.refId);
-        const inv = Number(pe?.investmentValue || 0) || 0;
-        if (inv <= 0) continue;
-        const qty = Number(it?.qty || 1) || 1;
-        sum += inv * qty;
-      }
-
-      if (Number.isFinite(sum) && sum > 0) {
-        investmentInput.value = Math.round(sum);
-      }
-    } catch (e) {
-      console.warn('No se pudo autocompletar inversión:', e?.message || e);
-    }
-  })();
-
   // Labor percent options
   const percSel = document.getElementById('cv-laborPercent');
   const perc = (companyPrefs?.laborPercents||[]);
@@ -2830,9 +2774,6 @@ function fillCloseModal(){
   
   // Actualizar preview inicial
   updateLaborSharePreview();
-
-  // Setup inversión
-  setupInvestmentSection();
 
   // Listener para actualizar estado del archivo
   const receiptInput = document.getElementById('cv-receipt');
@@ -3865,10 +3806,6 @@ function fillCloseModal(){
         return;
       }
       
-      // Obtener valor de inversión
-      const investmentInput = document.getElementById('cv-investment-amount');
-      const investmentAmount = investmentInput ? Number(investmentInput.value || 0) : 0;
-      
       // Obtener selecciones de mantenimiento para esta venta
       const saleId = current?._id ? String(current._id) : 'current';
       const maintenanceSelection = maintenanceSelections[saleId] || { services: [], mileage: null };
@@ -3890,7 +3827,6 @@ function fillCloseModal(){
         laborPercent: laborPercentValue,
         laborCommissions: comm,
         paymentReceiptUrl: receiptUrl,
-        investment: investmentAmount > 0 ? investmentAmount : undefined,
         total: total, // Enviar el total para que el backend pueda validarlo
         // Servicios de mantenimiento seleccionados
         completedMaintenanceServices: maintenanceSelection.services || [],
@@ -4016,192 +3952,6 @@ function showCloseSaleSummaryPopup(closeResult, closedSale) {
 
   openModal(node);
   node.querySelector('#close-sale-summary-ok')?.addEventListener('click', () => closeModal());
-}
-
-// Función para configurar la sección de inversión
-function setupInvestmentSection() {
-  try {
-    const addFromListBtn = document.getElementById('cv-add-investment-from-list');
-    const closeMenuBtn = document.getElementById('cv-close-investment-menu');
-    const menu = document.getElementById('cv-investment-prices-menu');
-    const searchInput = document.getElementById('cv-investment-search');
-    const pricesList = document.getElementById('cv-investment-prices-list');
-    const prevBtn = document.getElementById('cv-investment-prev');
-    const nextBtn = document.getElementById('cv-investment-next');
-    const pageInfo = document.getElementById('cv-investment-page-info');
-    
-    if (!addFromListBtn || !menu || !pricesList) {
-      console.warn('setupInvestmentSection: Elementos no encontrados');
-      return;
-    }
-  
-    let currentPage = 1;
-    let searchTerm = '';
-    const pageSize = 5;
-    let totalPages = 1;
-  
-    // Función para cargar precios de inversión
-    async function loadInvestmentPrices() {
-      if (!pricesList) return;
-      
-      try {
-      pricesList.innerHTML = '<div class="text-center py-4 text-slate-400 dark:text-slate-400 theme-light:text-slate-600 text-sm">Cargando...</div>';
-      
-      const params = {
-        page: currentPage,
-        limit: pageSize
-      };
-      
-      // Filtrar por tipo inversión si el backend lo soporta
-      // Por ahora, intentamos buscar precios de inversión
-      // Si el backend no soporta 'type', se pueden filtrar en el frontend
-      params.type = 'inversion';
-      
-      if (searchTerm) {
-        params.name = searchTerm;
-      }
-      
-      let data;
-      try {
-        data = await API.pricesList(params);
-      } catch (apiErr) {
-        console.error('Error al cargar precios de inversión:', apiErr);
-        // Si falla con type='inversion', intentar sin el filtro
-        delete params.type;
-        try {
-          data = await API.pricesList(params);
-        } catch (err2) {
-          throw apiErr; // Lanzar el error original
-        }
-      }
-      
-      // Filtrar por tipo inversión en el frontend si es necesario
-      let prices = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
-      // Si no hay filtro en backend, filtrar aquí (asumiendo que los precios de inversión tienen algún campo distintivo)
-      // Por ahora, mostramos todos los precios que vengan
-      totalPages = data?.pages || 1;
-      
-      if (prices.length === 0) {
-        pricesList.innerHTML = '<div class="text-center py-4 text-slate-400 dark:text-slate-400 theme-light:text-slate-600 text-sm">No hay precios de inversión disponibles</div>';
-      } else {
-        pricesList.innerHTML = prices.map(price => {
-          const priceValue = price.total || price.price || 0;
-          return `
-            <div class="p-3 bg-slate-800/50 dark:bg-slate-800/50 theme-light:bg-white rounded-lg border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 hover:bg-slate-700/50 dark:hover:bg-slate-700/50 theme-light:hover:bg-slate-100 cursor-pointer transition-colors" data-price-id="${price._id}" data-price-value="${priceValue}">
-              <div class="flex justify-between items-center">
-                <div>
-                  <div class="font-semibold text-white dark:text-white theme-light:text-slate-900 text-sm">${escapeHtml(price.name || 'Sin nombre')}</div>
-                  <div class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mt-1">${money(priceValue)}</div>
-                </div>
-                <button class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold rounded-lg transition-colors" data-select-price="${price._id}">
-                  Seleccionar
-                </button>
-              </div>
-            </div>
-          `;
-        }).join('');
-        
-        // Agregar event listeners a los botones de seleccionar
-        pricesList.querySelectorAll('[data-select-price]').forEach(btn => {
-          btn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const priceId = btn.getAttribute('data-select-price');
-            const priceCard = pricesList.querySelector(`[data-price-id="${priceId}"]`);
-            if (priceCard) {
-              const priceValue = Number(priceCard.getAttribute('data-price-value') || 0);
-              const investmentInput = document.getElementById('cv-investment-amount');
-              if (investmentInput) {
-                investmentInput.value = priceValue;
-              }
-              menu.classList.add('hidden');
-            }
-          });
-        });
-      }
-      
-      // Actualizar paginación
-      if (pageInfo) pageInfo.textContent = `Página ${currentPage} de ${totalPages}`;
-      if (prevBtn) prevBtn.disabled = currentPage <= 1;
-      if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
-      
-    } catch (err) {
-        console.error('Error loading investment prices:', err);
-        if (pricesList) {
-          pricesList.innerHTML = '<div class="text-center py-4 text-red-400 dark:text-red-400 theme-light:text-red-600 text-sm">Error al cargar precios</div>';
-        }
-      }
-    }
-    
-    // Toggle menú
-    addFromListBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      menu.classList.toggle('hidden');
-      if (!menu.classList.contains('hidden')) {
-        currentPage = 1;
-        searchTerm = '';
-        if (searchInput) searchInput.value = '';
-        loadInvestmentPrices();
-      }
-    });
-    
-    // Cerrar menú
-    if (closeMenuBtn) {
-      closeMenuBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        menu.classList.add('hidden');
-      });
-    }
-    
-    // Búsqueda
-    if (searchInput) {
-      let searchTimeout;
-      searchInput.addEventListener('input', (e) => {
-        clearTimeout(searchTimeout);
-        searchTimeout = setTimeout(() => {
-          searchTerm = e.target.value.trim();
-          currentPage = 1;
-          loadInvestmentPrices();
-        }, 300);
-      });
-      
-      searchInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          searchTerm = e.target.value.trim();
-          currentPage = 1;
-          loadInvestmentPrices();
-        }
-      });
-    }
-    
-    // Paginación
-    if (prevBtn) {
-      prevBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (currentPage > 1) {
-          currentPage--;
-          loadInvestmentPrices();
-        }
-      });
-    }
-    
-    if (nextBtn) {
-      nextBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (currentPage < totalPages) {
-          currentPage++;
-          loadInvestmentPrices();
-        }
-      });
-    }
-  } catch (err) {
-    console.error('Error en setupInvestmentSection:', err);
-  }
 }
 
 // Función helper para escapar HTML

@@ -195,8 +195,14 @@ export const listPrices = async (req, res) => {
     if (year) q.year = Number(year);
   }
   
-  // Filtrar por tipo si se proporciona
-  if (type) q.type = type;
+  // Filtrar por tipo si se proporciona. Los precios de inversión ya no se usan.
+  if (type === 'inversion') {
+    q.type = { $in: [] };
+  } else if (type) {
+    q.type = type;
+  } else if (!q.type) {
+    q.type = { $ne: 'inversion' };
+  }
   
   // Filtrar por nombre (búsqueda parcial)
   if (name && name.trim()) {
@@ -460,7 +466,10 @@ export const createPrice = async (req, res) => {
   if (!name || !name.trim()) return res.status(400).json({ error: 'name requerido' });
   
   // Todos los precios deben ser GENERALES. Ignorar vehicleId y forzar general.
-  const isInversion = type === 'inversion';
+  if (type === 'inversion') {
+    return res.status(400).json({ error: 'Los precios de inversión ya no se usan' });
+  }
+  const isInversion = false;
   const vehicle = null;
 
   // Si hay serviceId, validar servicio (opcional)
@@ -549,7 +558,7 @@ export const createPrice = async (req, res) => {
     year: null,
     variables: isInversion ? {} : (variables || {}),
     total,
-    investmentValue: isInversion ? 0 : Math.max(0, num(investmentValue || 0)),
+    investmentValue: 0,
     laborValue: (isInversion || laborValue === undefined || laborValue === null || laborValue === '') ? 0 : Math.max(0, num(laborValue)),
     laborKind: (isInversion || laborKind === undefined || laborKind === null || laborKind === '') ? '' : String(laborKind).trim(),
     oneTime
@@ -606,11 +615,14 @@ export const updatePrice = async (req, res) => {
   const { name, type, variables = {}, total: totalRaw, serviceId, itemId, comboProducts, yearFrom, yearTo, laborValue, laborKind, investmentValue } = req.body || {};
   const row = await PriceEntry.findOne({ _id: id, companyId: req.companyId });
   if (!row) return res.status(404).json({ error: 'No encontrado' });
+  if (row.type === 'inversion' || type === 'inversion') {
+    return res.status(400).json({ error: 'Los precios de inversión ya no se usan' });
+  }
 
   // Actualizar nombre y tipo si se proporcionan
   if (name !== undefined && name !== null) row.name = String(name).trim();
   if (type !== undefined && type !== null) {
-    const newType = type === 'inversion' ? 'inversion' : (type === 'combo' ? 'combo' : (type === 'product' ? 'product' : 'service'));
+    const newType = type === 'combo' ? 'combo' : (type === 'product' ? 'product' : 'service');
     row.type = newType;
     
     // Limpiar campos según el tipo
@@ -732,10 +744,7 @@ export const updatePrice = async (req, res) => {
   if (laborKind !== undefined) {
     row.laborKind = (laborKind !== null && laborKind !== '') ? String(laborKind).trim() : '';
   }
-  if (investmentValue !== undefined) {
-    row.investmentValue = (investmentValue !== null && investmentValue !== '') ? Math.max(0, num(investmentValue)) : 0;
-    if (row.type === 'inversion') row.investmentValue = 0;
-  }
+  row.investmentValue = 0;
 
   row.variables = variables || row.variables;
   row.total = total;
@@ -795,7 +804,6 @@ export const downloadGeneralImportTemplate = async (_req, res) => {
     'Nombre*',
     'Tipo* (SERVICIO|PRODUCTO|COMBO)',
     'Precio total',
-    'Valor inversión (opcional)',
     'Valor mano de obra (opcional)',
     'Tipo mano de obra (opcional)',
     'Año desde (opcional)',
@@ -821,7 +829,6 @@ export const downloadGeneralImportTemplate = async (_req, res) => {
       'SERVICIO',
       '50000',
       '0',
-      '0',
       '',
       '',
       '',
@@ -834,7 +841,6 @@ export const downloadGeneralImportTemplate = async (_req, res) => {
       'PRODUCTO',
       '45000',
       '0',
-      '0',
       '',
       '',
       '',
@@ -846,7 +852,6 @@ export const downloadGeneralImportTemplate = async (_req, res) => {
       'COMBO',
       '0', // si queda 0, el import calcula suma de productos
       '25000',
-      '15000',
       'MOTOR',
       '2021',
       '2025',
@@ -878,7 +883,6 @@ export const downloadGeneralImportTemplate = async (_req, res) => {
     ['INSTRUCCIONES'],
     ['- Columnas con * son obligatorias.'],
     ['- Tipo debe ser: SERVICIO, PRODUCTO o COMBO.'],
-    ['- "Valor inversión" es opcional: se usará para autocompletar inversión al cerrar la venta (se suma por ítems).'],
     ['- PRODUCTO: se importa solo con nombre y precio (sin SKU/ItemId).'],
     ['- COMBO: llena hasta 5 productos (Combo1..Combo5).'],
     ['  - Si "Slot abierto" es SI, NO debes indicar SKU/ItemId (se asigna al cerrar venta/QR).'],
@@ -915,7 +919,7 @@ export const importPrices = async (req, res) => {
   }
 
   if (mode === 'overwrite') {
-    await PriceEntry.deleteMany({ companyId: req.companyId, vehicleId: null, type: { $ne: 'inversion' } });
+    await PriceEntry.deleteMany({ companyId: req.companyId, vehicleId: null });
   }
 
   let inserted = 0, updated = 0, errors = [];
@@ -1051,15 +1055,6 @@ export const importGeneralPrices = async (req, res) => {
     }
 
     try {
-      const investmentValueRaw =
-        row['valor inversión (opcional)'] ??
-        row['valor inversion (opcional)'] ??
-        row['valor inversión'] ??
-        row['valor inversion'] ??
-        row['inversion'] ??
-        row['investment'] ??
-        row['investmentvalue'] ??
-        '';
       // service/product/combo extra fields
       const laborValue = row['valor mano de obra (opcional)'] ?? row.laborvalue ?? row.labor ?? '';
       const laborKind = String(row['tipo mano de obra (opcional)'] || row.laborkind || '').trim();
@@ -1123,8 +1118,6 @@ export const importGeneralPrices = async (req, res) => {
           total = comboProducts.reduce((sum, cp) => sum + (num(cp.unitPrice) * num(cp.qty)), 0);
         }
       }
-      const investmentValue = Math.max(0, num(investmentValueRaw || 0));
-
       // Años
       const yearFromNum = (yearFrom === '' || yearFrom == null) ? null : Number(yearFrom);
       const yearToNum = (yearTo === '' || yearTo == null) ? null : Number(yearTo);
@@ -1163,7 +1156,7 @@ export const importGeneralPrices = async (req, res) => {
         year: null,
         variables: {},
         total,
-        investmentValue,
+        investmentValue: 0,
         laborValue: Math.max(0, num(laborValue || 0)),
         laborKind: String(laborKind || '').trim()
       };

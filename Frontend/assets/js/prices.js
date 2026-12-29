@@ -498,7 +498,6 @@ export function initPrices(){
   const actionsBarGeneral=$('#pe-actions-bar-general');
   const head=$('#pe-head'), body=$('#pe-body');
   const headGeneral=$('#pe-head-general'), bodyGeneral=$('#pe-body-general');
-  const headInversion=$('#pe-head-inversion'), bodyInversion=$('#pe-body-inversion');
   
   // Declarar variables que se usarán en las funciones
   let selectedVehicle = null; // Mantener para compatibilidad con código existente
@@ -511,7 +510,7 @@ export function initPrices(){
   const vehicleTabsContainer=$('#pe-vehicle-tabs');
   
   // Declarar funciones que se usarán más adelante (se definirán después)
-  let loadPrices, loadGeneralPrices, loadInversionPrices;
+  let loadPrices, loadGeneralPrices;
   
   // Función para cambiar entre tabs (definirla temprano para que esté disponible)
   // Se asignará completamente después de que loadPrices y loadGeneralPrices estén definidas
@@ -528,7 +527,6 @@ export function initPrices(){
     // Mostrar/ocultar elementos según la pestaña activa
     const isVehicular = false;
     const isGeneral = name === 'prices-general';
-    const isInversion = name === 'prices-inversion';
     
     // Botones de acciones
     const actionsBarVehicular = $('#pe-actions-bar-vehicular');
@@ -545,19 +543,13 @@ export function initPrices(){
     // Filtros y tablas
     const filtersVehicular = $('#pe-filters');
     const filtersGeneral = $('#pe-filters-general');
-    const filtersInversion = $('#pe-filters-inversion');
     const tableVehicular = $('#pe-table')?.closest('div');
     const tableGeneral = $('#pe-table-general')?.closest('div');
-    const tableInversion = $('#pe-table-inversion')?.closest('div');
-    const actionsBarInversion = $('#pe-actions-bar-inversion');
     
     if (filtersVehicular) filtersVehicular.style.display = isVehicular ? 'flex' : 'none';
     if (filtersGeneral) filtersGeneral.style.display = isGeneral ? 'flex' : 'none';
-    if (filtersInversion) filtersInversion.style.display = isInversion ? 'flex' : 'none';
     if (tableVehicular) tableVehicular.style.display = isVehicular ? 'block' : 'none';
     if (tableGeneral) tableGeneral.style.display = isGeneral ? 'block' : 'none';
-    if (tableInversion) tableInversion.style.display = isInversion ? 'block' : 'none';
-    if (actionsBarInversion) actionsBarInversion.style.display = isInversion ? 'flex' : 'none';
     
     // Cargar precios según la pestaña (solo si las funciones están definidas)
     if (isVehicular && loadPrices) {
@@ -570,14 +562,6 @@ export function initPrices(){
       currentFilters = { name: '', type: '' }; // Resetear filtros
       console.log('[switchSubTab] Cargando precios generales...');
       loadGeneralPrices();
-    } else if (isInversion && loadInversionPrices) {
-      selectedVehicle = null;
-      selectedVehicles = [];
-      selectedMake = null;
-      currentPage = 1;
-      currentFilters = { name: '', type: '' }; // Resetear filtros
-      console.log('[switchSubTab] Cargando precios de inversión...');
-      loadInversionPrices();
     }
   };
 
@@ -678,7 +662,7 @@ export function initPrices(){
       const newEditBtn = editBtn.cloneNode(true);
       editBtn.parentNode.replaceChild(newEditBtn, editBtn);
       newEditBtn.addEventListener('click', () => {
-        const isGeneral = (!r.vehicleId && r.type !== 'inversion');
+        const isGeneral = !r.vehicleId;
         openCreateModal(r.type, r, isGeneral);
       });
     }
@@ -746,178 +730,6 @@ export function initPrices(){
       }
     });
   }
-
-  // Función para cargar precios de inversión
-  loadInversionPrices = async function(params={}) {
-    console.log('[loadInversionPrices] Iniciando carga de precios de inversión...');
-    // Obtener filtros de la pestaña de inversión
-    const filterNameInversion = $('#pe-filter-name-inversion');
-    const nameFilter = filterNameInversion?.value || '';
-    
-    params = { 
-      ...(params||{}), 
-      vehicleId: null,
-      type: 'inversion', // Filtrar solo precios de inversión
-      page: currentPage,
-      limit: 10,
-      name: nameFilter
-    };
-    
-    console.log('[loadInversionPrices] Parámetros:', params);
-    
-    try {
-      const r = await API.pricesList(params);
-      console.log('[loadInversionPrices] Respuesta de API:', r);
-      const rows = Array.isArray(r?.items) ? r.items : (Array.isArray(r) ? r : []);
-      paging = {
-        page: r.page || 1,
-        limit: r.limit || 10,
-        total: r.total || 0,
-        pages: r.pages || 1
-      };
-      
-      // Renderizar header en tabla de inversión
-      if (headInversion && bodyInversion) {
-        const tr = document.createElement('tr');
-        ['Tipo', 'Nombre', 'Detalle', 'Precio', 'Acciones'].forEach(txt => {
-          const th = document.createElement('th');
-          th.textContent = txt;
-          tr.appendChild(th);
-        });
-        headInversion.replaceChildren(tr);
-        
-        if (rows.length === 0) {
-          bodyInversion.replaceChildren();
-          const emptyRow = document.createElement('tr');
-          emptyRow.innerHTML = `<td colspan="5" class="pr-table-msg pr-table-msg--empty">
-            <div class="font-semibold mb-2">💼 No hay precios de inversión disponibles</div>
-            <div class="text-sm opacity-90">Usa el botón de arriba para crear precios de inversión</div>
-          </td>`;
-          bodyInversion.appendChild(emptyRow);
-        } else {
-          bodyInversion.replaceChildren(...rows.map(r => {
-            const tr = clone(rowTemplateId);
-            if (!tr) {
-              const fallback = document.createElement('tr');
-              fallback.innerHTML = `<td colspan="5">Error: Template no disponible</td>`;
-              return fallback;
-            }
-            
-            // Configurar celdas para inversión (más simple que otros tipos)
-            const nameCell = tr.querySelector('[data-name]');
-            if (nameCell) nameCell.textContent = r.name || '';
-            
-            const priceInput = tr.querySelector('input[data-price]');
-            if (priceInput) priceInput.value = r.total || 0;
-            formatPriceRow(tr);
-            bindPriceFormattedSync(tr);
-            
-            // Ocultar celdas que no aplican para inversión
-            const vehicleCell = tr.querySelector('[data-vehicle]');
-            if (vehicleCell) {
-              vehicleCell.innerHTML = '<span class="inline-block px-2 py-0.5 bg-orange-600 dark:bg-orange-600 theme-light:bg-orange-500 text-white text-xs font-semibold rounded">💼 INVERSIÓN</span>';
-            }
-            
-            const itemInfoCell = tr.querySelector('[data-item-info]');
-            if (itemInfoCell) itemInfoCell.textContent = '-';
-            
-            // Configurar botones de acciones
-            const editBtn = tr.querySelector('button.edit');
-            const saveBtn = tr.querySelector('button.save');
-            const deleteBtn = tr.querySelector('button.delete');
-            
-            if (editBtn) {
-              const newEditBtn = editBtn.cloneNode(true);
-              editBtn.parentNode.replaceChild(newEditBtn, editBtn);
-              newEditBtn.addEventListener('click', () => {
-                const priceInput = tr.querySelector('input[data-price]');
-                if (priceInput) {
-                  priceInput.disabled = false;
-                  priceInput.focus();
-                  newEditBtn.style.display = 'none';
-                  if (saveBtn) saveBtn.style.display = 'inline-block';
-                }
-              });
-            }
-            
-            if (saveBtn) {
-              const newSaveBtn = saveBtn.cloneNode(true);
-              saveBtn.parentNode.replaceChild(newSaveBtn, saveBtn);
-              newSaveBtn.style.display = 'none';
-              newSaveBtn.addEventListener('click', async () => {
-                const priceInput = tr.querySelector('input[data-price]');
-                if (priceInput) {
-                  const newPrice = Number(priceInput.value || 0);
-                  try {
-                    await API.priceUpdate(r._id, { total: newPrice });
-                    priceInput.disabled = true;
-                    newSaveBtn.style.display = 'none';
-                    if (editBtn) editBtn.style.display = 'inline-block';
-                    loadInversionPrices();
-                  } catch (err) {
-                    alert('Error al actualizar: ' + (err?.message || 'Error desconocido'));
-                  }
-                }
-              });
-            }
-            
-            if (deleteBtn) {
-              const newDeleteBtn = deleteBtn.cloneNode(true);
-              deleteBtn.parentNode.replaceChild(newDeleteBtn, deleteBtn);
-              newDeleteBtn.addEventListener('click', async () => {
-                if (confirm('¿Borrar este precio de inversión?')) {
-                  try {
-                    await API.priceDelete(r._id);
-                    loadInversionPrices();
-                  } catch (err) {
-                    alert('Error al borrar: ' + (err?.message || 'Error desconocido'));
-                  }
-                }
-              });
-            }
-            
-            return tr;
-          }));
-        }
-      }
-      
-      const paginationInversion = $('#pe-pagination-inversion');
-      renderPricesPaginationMount(paginationInversion, {
-        page: paging.page,
-        pages: paging.pages,
-        total: paging.total,
-        prevId: 'pe-prev-inversion',
-        nextId: 'pe-next-inversion',
-        onPrev: () => {
-          if (paging.page > 1) {
-            currentPage = paging.page - 1;
-            loadInversionPrices();
-          }
-        },
-        onNext: () => {
-          if (paging.page < paging.pages) {
-            currentPage = paging.page + 1;
-            loadInversionPrices();
-          }
-        }
-      });
-    } catch (err) {
-      console.error('Error loading inversion prices:', err);
-      if (headInversion && bodyInversion) {
-        const tr = document.createElement('tr');
-        ['Tipo', 'Nombre', 'Detalle', 'Precio', 'Acciones'].forEach(txt => {
-          const th = document.createElement('th');
-          th.textContent = txt;
-          tr.appendChild(th);
-        });
-        headInversion.replaceChildren(tr);
-        bodyInversion.replaceChildren();
-        const errorRow = document.createElement('tr');
-        errorRow.innerHTML = `<td colspan="5" class="pr-table-msg pr-table-msg--error">Error al cargar precios: ${escapeHtml(err?.message || 'Error desconocido')}</td>`;
-        bodyInversion.appendChild(errorRow);
-      }
-    }
-  };
 
   // Función para cargar precios generales
   loadGeneralPrices = async function(params={}) {
@@ -2181,13 +1993,6 @@ export function initPrices(){
         <p class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mt-1">El precio se calcula automáticamente desde los productos, o puedes establecerlo manualmente.</p>
       </div>
       `}
-      ${!isInversionPrice ? `
-      <div class="mb-4 p-3 bg-orange-500/10 dark:bg-orange-500/10 theme-light:bg-orange-50 rounded-lg border border-orange-500/30 dark:border-orange-500/30 theme-light:border-orange-300">
-        <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-700 mb-2">Valor inversión (opcional)</label>
-        <p class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mb-3">Se usa para autocompletar inversión al cerrar la venta (se suma por ítems).</p>
-        <input id="pe-modal-investment-value" type="number" min="0" step="1" placeholder="0" class="w-full px-4 py-2 bg-slate-900/50 dark:bg-slate-900/50 theme-light:bg-white border border-slate-700/50 dark:border-slate-700/50 theme-light:border-slate-300 rounded-lg text-white dark:text-white theme-light:text-slate-900 placeholder-slate-500 dark:placeholder-slate-500 theme-light:placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all duration-200" value="${existingPrice?.investmentValue || ''}" />
-      </div>
-      ` : ''}
       ${isCombo || isProduct || isService ? `
       <div class="mb-4 p-3 bg-blue-900/20 dark:bg-blue-900/20 theme-light:bg-blue-50 rounded-lg border border-blue-700/30 dark:border-blue-700/30 theme-light:border-blue-300">
         <label class="block text-xs font-medium text-slate-400 dark:text-slate-400 theme-light:text-slate-600 mb-2">Mano de obra (opcional)</label>
@@ -3144,8 +2949,7 @@ export function initPrices(){
             yearFromSelector: '#pe-modal-year-from',
             yearToSelector: '#pe-modal-year-to',
             laborValueSelector: '#pe-modal-labor-value',
-            laborKindSelector: '#pe-modal-labor-kind',
-            investmentSelector: '#pe-modal-investment-value'
+            laborKindSelector: '#pe-modal-labor-kind'
           });
           if (isProduct) {
             const linked = tpl.itemId && typeof tpl.itemId === 'object' ? tpl.itemId : null;
@@ -3226,12 +3030,6 @@ export function initPrices(){
           oneTime: false
         };
 
-        // Valor inversión (opcional) - para autocompletar al cierre de venta
-        if (!isInversionPrice) {
-          const invInput = node.querySelector('#pe-modal-investment-value');
-          basePayload.investmentValue = normalizeNumber(invInput?.value || 0);
-        }
-        
         if (isProduct) {
           // Leer itemId del input hidden como fuente de verdad (más confiable que selectedItem)
           const itemIdInputEl = node.querySelector('#pe-modal-item-id');
@@ -3295,8 +3093,6 @@ export function initPrices(){
           const activeSubTab = document.querySelector('.payroll-tabs button[data-subtab].active')?.dataset.subtab;
           if (activeSubTab === 'prices-general') {
             loadGeneralPrices();
-          } else if (activeSubTab === 'prices-inversion') {
-            loadInversionPrices();
           } else {
             loadPrices();
           }
@@ -3607,34 +3403,6 @@ export function initPrices(){
       if (e.key === 'Enter') {
         searchBtnGeneral?.click();
       }
-    });
-  }
-
-  // Event listeners para filtros de la pestaña de inversión
-  const filterNameInversion = $('#pe-filter-name-inversion');
-  const searchBtnInversion = $('#pf-search-inversion');
-  
-  if (searchBtnInversion) {
-    searchBtnInversion.addEventListener('click', () => {
-      currentFilters.name = filterNameInversion?.value || '';
-      currentPage = 1;
-      loadInversionPrices();
-    });
-  }
-  
-  if (filterNameInversion) {
-    filterNameInversion.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') {
-        searchBtnInversion?.click();
-      }
-    });
-  }
-
-  // Event listener para botón de crear precio de inversión
-  const btnNewInversion = $('#pe-new-inversion');
-  if (btnNewInversion) {
-    btnNewInversion.addEventListener('click', () => {
-      openCreateModal('inversion', null, false, true);
     });
   }
 

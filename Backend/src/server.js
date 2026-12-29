@@ -15,6 +15,7 @@ import Note from './models/Note.js';
 import CalendarEvent from './models/CalendarEvent.js';
 import Sale from './models/Sale.js';
 import AccountReceivable from './models/AccountReceivable.js';
+import PriceEntry from './models/PriceEntry.js';
 
 import { authCompany } from './middlewares/auth.js';
 import skusRouter from './routes/skus.routes.js';
@@ -407,6 +408,18 @@ async function keepLastCreditReceivable() {
   logger.info('cartera.trimmed', { keptSale: last?._id ? String(last._id) : null, removed: removed.deletedCount });
 }
 
+async function retireInvestmentPrices() {
+  const deleted = await PriceEntry.deleteMany({ type: 'inversion' });
+  const cleared = await PriceEntry.updateMany(
+    { investmentValue: { $gt: 0 } },
+    { $set: { investmentValue: 0 } }
+  );
+  logger.info('prices.investment.retired', {
+    deleted: deleted.deletedCount,
+    cleared: cleared.modifiedCount
+  });
+}
+
 async function purgeRetiredNotes() {
   const notes = await Note.deleteMany({});
   const reminders = await CalendarEvent.deleteMany({
@@ -426,6 +439,9 @@ mongoose.connect(MONGODB_URI, { dbName: process.env.MONGODB_DB || 'taller' })
     logger.info('mongo.connected', { db: process.env.MONGODB_DB || 'taller' });
     purgeRetiredNotes().catch(err => {
       logger.error('notes.purge.error', { err: err.message });
+    });
+    retireInvestmentPrices().catch(err => {
+      logger.error('prices.investment.retire.error', { err: err.message });
     });
     keepLastCreditReceivable().catch(err => {
       logger.error('cartera.trim.error', { err: err.message });
