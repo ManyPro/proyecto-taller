@@ -2,6 +2,20 @@ import mongoose from 'mongoose';
 import SKU from '../models/SKU.js';
 import Item from '../models/Item.js';
 
+async function nextSkuFromItems(companyId, prefix) {
+  const clean = String(prefix || '').toUpperCase();
+  const regex = new RegExp(`^${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)$`, 'i');
+  const items = await Item.find({ companyId, sku: { $regex: regex } }).select('sku').lean();
+  let maxNumber = 0;
+  for (const item of items) {
+    const match = String(item.sku || '').match(regex);
+    if (!match) continue;
+    const num = parseInt(match[1], 10);
+    if (num > maxNumber) maxNumber = num;
+  }
+  return `${clean}${String(maxNumber + 1).padStart(2, '0')}`;
+}
+
 // Helper: backfill missing SKUs from Items for a company
 async function __backfillMissingSkus(companyId, createdBy){
   const items = await Item.find({ companyId }).select('sku name category').lean();
@@ -92,7 +106,7 @@ export const getSKUSuggestion = async (req, res) => {
       });
     }
     
-  const suggestion = await SKU.getNextSKUCode(companyId, prefix);
+  const suggestion = await nextSkuFromItems(companyId, prefix);
     
     res.json({ 
       prefix,

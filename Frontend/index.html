@@ -12,11 +12,11 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <script src="./assets/js/cache-buster.js?v=20261229a"></script>
+  <script src="./assets/js/cache-buster.js?v=20261229c"></script>
   <link rel="stylesheet" href="assets/styles.css?v=20251010" />
   <link rel="stylesheet" href="./assets/css/pages/home.css?v=20260406" />
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
-  <script src="./assets/js/config.js?v=20261229a"></script>
+  <script src="./assets/js/config.js?v=20261229c"></script>
 </head>
 <body data-page="home">
   <!-- ========== PORTAL (selección de tipo de acceso) ========== -->
@@ -151,13 +151,11 @@
           <!-- Botones de Acción (Desktop) -->
           <div class="hidden md:flex items-center gap-2 home-header-actions">
             <button id="logoutBtn" class="hidden home-header-btn home-header-btn--ghost px-4 py-2 text-sm font-medium rounded-xl transition-all duration-200">Salir</button>
-            <button type="button" class="js-open-public-catalog home-header-btn home-header-btn--ghost px-4 py-2 text-sm font-medium rounded-xl transition-all duration-200" title="Abrir catálogo público">📚 Catálogo</button>
             <button id="themeToggle" class="home-header-btn home-header-btn--icon p-2 rounded-xl transition-all duration-200" title="Cambiar tema">🌗</button>
           </div>
 
           <!-- Menú Hamburguesa (Mobile) -->
           <div class="md:hidden flex items-center gap-2 home-header-actions-mobile">
-            <button type="button" class="js-open-public-catalog home-header-btn home-header-btn--icon p-2 rounded-xl transition-all duration-200" title="Abrir catálogo público">📚</button>
             <button id="themeToggleMobile" class="home-header-btn home-header-btn--icon p-2 rounded-xl transition-all duration-200" title="Cambiar tema">🌗</button>
             <button id="mobileMenuToggle" class="home-header-btn home-header-btn--icon p-2 rounded-xl transition-all duration-200" aria-label="Menú">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -184,7 +182,6 @@
             <button data-tab="cartera" data-feature="receivables" data-href="cartera.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Cartera</button>
             <button data-tab="nomina" data-feature="payroll" data-href="nomina.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Nómina</button>
             <button data-tab="formatos" data-feature="templates" data-href="template-selector.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Formatos</button>
-            <button data-tab="skus" data-feature="skus" data-href="skus.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">SKUs</button>
               <button data-tab="diagnostico-renault" data-feature="diagnosticoRenault" data-href="diagnostico-renault.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Diagnóstico Renault IA</button>
             <button data-tab="clientes" data-feature="clientes" data-href="clientes.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Clientes</button>
           </nav>
@@ -207,7 +204,6 @@
           <button data-tab="cartera" data-feature="receivables" data-href="cartera.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Cartera</button>
         <button data-tab="nomina" data-feature="payroll" data-href="nomina.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Nómina</button>
         <button data-tab="formatos" data-feature="templates" data-href="template-selector.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Formatos</button>
-        <button data-tab="skus" data-feature="skus" data-href="skus.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">SKUs</button>
               <button data-tab="diagnostico-renault" data-feature="diagnosticoRenault" data-href="diagnostico-renault.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Diagnóstico Renault IA</button>
         <button data-tab="clientes" data-feature="clientes" data-href="clientes.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Clientes</button>
         <button id="logoutBtnMobile" class="hidden w-full text-left px-4 py-3 text-sm font-medium text-red-400 hover:text-red-300 hover:bg-red-900/20 rounded-lg transition-all duration-200 mt-2 border-t border-slate-700/50 pt-3">Salir</button>
@@ -336,15 +332,6 @@
                       </div>
                       <span class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 group-hover:text-orange-400 dark:group-hover:text-orange-400 theme-light:group-hover:text-orange-600 font-medium transition-colors duration-200">Formatos</span>
                     </a>
-                    <!-- SKUs -->
-                    <a href="skus.html" data-feature="skus" class="flex flex-col items-center cursor-pointer group transition-all duration-200 hover:scale-105">
-                      <div class="w-12 h-12 rounded-lg bg-cyan-500/20 dark:bg-cyan-500/20 theme-light:bg-cyan-100 flex items-center justify-center mb-2 group-hover:bg-cyan-500/30 dark:group-hover:bg-cyan-500/30 theme-light:group-hover:bg-cyan-200 transition-colors duration-200">
-                        <svg class="w-6 h-6 text-cyan-400 dark:text-cyan-400 theme-light:text-cyan-600 group-hover:text-cyan-300 dark:group-hover:text-cyan-300 theme-light:group-hover:text-cyan-700 transition-colors duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"></path>
-                        </svg>
-                      </div>
-                      <span class="text-xs text-slate-400 dark:text-slate-400 theme-light:text-slate-600 group-hover:text-cyan-400 dark:group-hover:text-cyan-400 theme-light:group-hover:text-cyan-600 font-medium transition-colors duration-200">SKUs</span>
-                    </a>
                     <a href="diagnostico-renault.html" data-feature="diagnosticoRenault" class="flex flex-col items-center cursor-pointer group transition-all duration-200 hover:scale-105">
                       <div class="w-12 h-12 rounded-lg bg-amber-500/20 dark:bg-amber-500/20 theme-light:bg-amber-100 flex items-center justify-center mb-2 group-hover:bg-amber-500/30 dark:group-hover:bg-amber-500/30 theme-light:group-hover:bg-amber-200 transition-colors duration-200">
                         <svg class="w-6 h-6 text-amber-400 dark:text-amber-400 theme-light:text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -382,7 +369,7 @@
   </main>
 
   <script src="./assets/js/api.js?v=20261221e"></script>
-  <script type="module" src="./assets/js/app.js?v=20261229a" charset="utf-8"></script>
+  <script type="module" src="./assets/js/app.js?v=20261229c" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
   <script src="./assets/js/home-page.js" defer></script>

@@ -16,9 +16,9 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <script src="./assets/js/cache-buster.js?v=20261229a"></script>
+  <script src="./assets/js/cache-buster.js?v=20261229c"></script>
   <link rel="icon" type="image/png" href="assets/favicon.png?v=20261209b">
-  <script src="./assets/js/config.js?v=20261229a"></script>
+  <script src="./assets/js/config.js?v=20261229c"></script>
 </head>
 <body data-page="formatos">
   <main>
@@ -39,12 +39,10 @@
 
           <div class="hidden md:flex items-center gap-2 home-header-actions">
             <button id="logoutBtn" class="hidden home-header-btn home-header-btn--ghost px-4 py-2 text-sm font-medium rounded-xl transition-all duration-200">Salir</button>
-            <button type="button" class="js-open-public-catalog home-header-btn home-header-btn--ghost px-4 py-2 text-sm font-medium rounded-xl transition-all duration-200" title="Abrir catálogo público">📚 Catálogo</button>
             <button id="themeToggle" class="home-header-btn home-header-btn--icon p-2 rounded-xl transition-all duration-200" title="Cambiar tema">🌗</button>
           </div>
 
           <div class="md:hidden flex items-center gap-2 home-header-actions-mobile">
-            <button type="button" class="js-open-public-catalog home-header-btn home-header-btn--icon p-2 rounded-xl transition-all duration-200" title="Abrir catálogo público">📚</button>
             <button id="themeToggleMobile" class="home-header-btn home-header-btn--icon p-2 rounded-xl transition-all duration-200" title="Cambiar tema">🌗</button>
             <button id="mobileMenuToggle" class="home-header-btn home-header-btn--icon p-2 rounded-xl transition-all duration-200" aria-label="Menú">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -70,7 +68,6 @@
             <button data-tab="cartera" data-feature="receivables" data-href="cartera.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Cartera</button>
             <button data-tab="nomina" data-feature="payroll" data-href="nomina.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Nómina</button>
             <button data-tab="formatos" data-feature="templates" data-href="template-selector.html" class="nav-tab active px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Formatos</button>
-            <button data-tab="skus" data-feature="skus" data-href="skus.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">SKUs</button>
               <button data-tab="diagnostico-renault" data-feature="diagnosticoRenault" data-href="diagnostico-renault.html" class="nav-tab px-4 py-2.5 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap">Diagnóstico Renault IA</button>
           </nav>
         </div>
@@ -91,7 +88,6 @@
         <button data-tab="cartera" data-feature="receivables" data-href="cartera.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Cartera</button>
         <button data-tab="nomina" data-feature="payroll" data-href="nomina.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Nómina</button>
         <button data-tab="formatos" data-feature="templates" data-href="template-selector.html" class="mobile-nav-tab active w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Formatos</button>
-        <button data-tab="skus" data-feature="skus" data-href="skus.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">SKUs</button>
               <button data-tab="diagnostico-renault" data-feature="diagnosticoRenault" data-href="diagnostico-renault.html" class="mobile-nav-tab w-full text-left px-4 py-3 text-sm font-medium rounded-xl transition-all duration-200">Diagnóstico Renault IA</button>
         <button id="logoutBtnMobile" class="hidden w-full text-left px-4 py-3 text-sm font-medium text-red-400 hover:text-red-300 hover:bg-red-900/20 rounded-xl transition-all duration-200 mt-2 border-t border-slate-700/50 pt-3">Salir</button>
       </div>
@@ -330,7 +326,7 @@
     </div>
   </div>
 
-  <script src="./assets/js/config.js?v=20261229a"></script>
+  <script src="./assets/js/config.js?v=20261229c"></script>
   <script src="assets/js/api.js?v=20261221e"></script>
   <script>
     let selectedDocumentType = null;
@@ -991,7 +987,7 @@
     </section>
   </main>
 
-  <script type="module" src="./assets/js/app.js?v=20261229a" charset="utf-8"></script>
+  <script type="module" src="./assets/js/app.js?v=20261229c" charset="utf-8"></script>
   <script src="./assets/js/admin-context.js"></script>
   <script src="./assets/js/input-fix.js"></script>
   <script>
@@ -1072,53 +1068,7 @@
       });
     });
     
-    function setupCatalogButton() {
-      const btns = document.querySelectorAll('.js-open-public-catalog');
-      if (!btns.length) return;
-      const API = window.API;
-      if (!API || !API.token || !API.token.get) {
-        setTimeout(setupCatalogButton, 100);
-        return;
-      }
-      const applyReady = (companyId, enabled) => {
-        btns.forEach(btn => {
-          if (!companyId) { btn.disabled = true; btn.title = 'No se pudo obtener companyId'; return; }
-          if (!enabled) { btn.disabled = true; btn.title = 'Catálogo público deshabilitado'; btn.dataset.state = 'disabled'; return; }
-          btn.dataset.state = 'ready';
-          btn.disabled = false;
-          btn.onclick = () => window.open('catalogo.html?companyId=' + encodeURIComponent(companyId), '_blank');
-        });
-      };
-      const applyNoAuth = () => {
-        btns.forEach(btn => { btn.disabled = true; btn.title = 'Inicia sesión para usar el catálogo'; });
-      };
-      const applyError = () => {
-        btns.forEach(btn => { btn.disabled = true; btn.title = 'Error consultando empresa'; btn.dataset.state = 'error'; });
-      };
-      const token = API.token.get() || '';
-      if (!token) { applyNoAuth(); return; }
-      (API.companyMe ? API.companyMe() : Promise.reject(new Error('API no disponible')))
-        .then(body => {
-          const company = body?.company || body || {};
-          const storedId = API?.companyId?.get?.() || '';
-          const companyId = company.id || company._id || storedId || '';
-          const enabled = (typeof company.publicCatalogEnabled === 'boolean') ? company.publicCatalogEnabled : true;
-          applyReady(companyId, enabled);
-        })
-        .catch(() => {
-          const storedId = API?.companyId?.get?.() || '';
-          if (storedId) {
-            btns.forEach(btn => {
-              btn.dataset.state = 'ready'; btn.title = ''; btn.disabled = false;
-              btn.onclick = () => window.open('catalogo.html?companyId=' + encodeURIComponent(storedId), '_blank');
-            });
-          } else {
-            applyError();
-          }
-        });
-    }
-    document.addEventListener('DOMContentLoaded', setupCatalogButton);
-    if (document.readyState !== 'loading') setupCatalogButton();
+    
   </script>
 </body>
 </html>
