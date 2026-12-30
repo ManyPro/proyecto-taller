@@ -2,7 +2,7 @@ import { API } from './api.esm.js';
 import { loadFeatureOptionsAndRestrictions, getFeatureOptions, gateElement } from './feature-gating.js';
 import { setupNumberInputsPasteHandler, setupNumberInputPasteHandler } from './number-utils.js';
 import { priceTemplatePickerHtml, oneTimeSaveToggleHtml, bindPriceTemplatePicker, bindSaveToListToggle, isSaveToListEnabled, fillStandardPriceFields, applyLinkedProductUI, normalizeComboProduct } from './priceCreateExtras.js';
-import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261229h';
+import { allocationsCover, allocationSummary, pickAllocationsForCode, pickAllocationsForItem } from './saleStockPicker.js?v=20261230a';
 
 function revealLatestInventoryLine() {
   const rows = document.querySelectorAll('.sale-row-inventory');
@@ -1747,7 +1747,7 @@ async function ensureCompanyData(){
 // RECORDATORIO DE CAMBIO DE ACEITE
 // ========================
 
-const OIL_VISCOSITY_RE = /\b(\d{1,2})\s*[wW]\s*-?\s*(\d{2})\b/g;
+const OIL_VISCOSITY_RE = /(?<!\d)(\d{1,2})\s*[wW]\s*-?\s*(\d{2})(?!\d)/g;
 const OIL_BRANDS = [
   'LIQUI MOLY',
   'PETROBRAS',
@@ -1826,28 +1826,93 @@ function collectOilBrands(texts) {
   for (const text of texts) {
     const raw = String(text || '').toUpperCase();
     for (const brand of OIL_BRANDS) {
-      const pattern = new RegExp(`\\b${brand.replace(/\s+/g, '\\s+')}\\b`);
+      const escaped = brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+      const pattern = new RegExp(`(?:^|[^A-Z])${escaped}(?:$|[^A-Z])`);
       if (pattern.test(raw)) found.add(brand);
     }
   }
   return [...found];
 }
 
-async function detectSaleOilType(sale) {
-  const texts = [];
-  for (const item of sale?.items || []) {
+async function getInventoryItemCached(refId) {
+  if (!refId || !API?.inventory?.getItem) return null;
+  const key = String(refId);
+  if (!window.inventoryItemCache) window.inventoryItemCache = new Map();
+  if (!window.inventoryItemErrors) window.inventoryItemErrors = new Set();
+  if (window.inventoryItemErrors.has(key)) return null;
+  if (window.inventoryItemCache.has(key)) return window.inventoryItemCache.get(key);
+  try {
+    const item = await API.inventory.getItem(key);
+    if (item && (item._id || item.id)) {
+      window.inventoryItemCache.set(key, item);
+      return item;
+    }
+  } catch {
+    window.inventoryItemErrors.add(key);
+  }
+  return null;
+}
+
+async function pushComboProductOilTexts(texts, product) {
+  texts.push(product?.name);
+  const linked = product?.itemId;
+  if (linked && typeof linked === 'object') {
+    texts.push(linked.name, linked.sku);
+    return;
+  }
+  if (linked) {
+    const item = await getInventoryItemCached(linked);
     texts.push(item?.name, item?.sku);
+  }
+}
+
+async function detectSaleOilType(sale) {
+  let sourceSale = sale;
+  if (sale?._id && API?.sales?.get) {
+    try {
+      const fresh = await API.sales.get(sale._id);
+      if (fresh?._id) sourceSale = fresh;
+    } catch {
+      sourceSale = sale;
+    }
+  }
+
+  const texts = [];
+  for (const item of sourceSale?.items || []) {
+    texts.push(item?.name, item?.sku);
+    if (item?.source === 'inventory' && item?.refId) {
+      const inventoryItem = await getInventoryItemCached(item.refId);
+      texts.push(inventoryItem?.name, inventoryItem?.sku);
+    }
     if (item?.source === 'price' && item?.refId) {
       const price = await getPriceEntryCached(item.refId);
+      if (price?.name) texts.push(price.name);
       if (price?.type === 'combo' && Array.isArray(price.comboProducts)) {
         for (const product of price.comboProducts) {
-          texts.push(product?.name, product?.itemId?.name, product?.itemId?.sku);
+          await pushComboProductOilTexts(texts, product);
+        }
+      }
+      if (price?.itemId) {
+        if (typeof price.itemId === 'object') texts.push(price.itemId.name, price.itemId.sku);
+        else {
+          const linked = await getInventoryItemCached(price.itemId);
+          texts.push(linked?.name, linked?.sku);
         }
       }
     }
   }
-  for (const slot of sale?.openSlots || []) {
+  for (const slot of sourceSale?.openSlots || []) {
     texts.push(slot?.slotName, slot?.completedMeta?.name, slot?.completedMeta?.itemName);
+    if (slot?.completedItemId) {
+      const completed = await getInventoryItemCached(slot.completedItemId);
+      texts.push(completed?.name, completed?.sku);
+    }
+    if (slot?.comboPriceId) {
+      const price = await getPriceEntryCached(slot.comboPriceId);
+      if (price?.name) texts.push(price.name);
+      const product = Array.isArray(price?.comboProducts) ? price.comboProducts[slot.slotIndex] : null;
+      if (product) await pushComboProductOilTexts(texts, product);
+    }
   }
   const viscosities = collectOilViscosities(texts);
   const brands = collectOilBrands(texts);

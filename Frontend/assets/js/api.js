@@ -379,6 +379,7 @@ const API = {
       const r = await http.get(`/api/v1/inventory/items${toQuery(params)}`);
       return Array.isArray(r) ? r : (r.items || r.data || []);
     },
+    getItem: (id) => http.get(`/api/v1/inventory/items/${id}`),
     saleSources: (query = '') => http.get(`/api/v1/inventory/sale-sources${query ? `?${query}` : ''}`)
   },
 
