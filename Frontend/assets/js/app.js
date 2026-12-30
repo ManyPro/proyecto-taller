@@ -2,7 +2,7 @@
    Orquestador de la UI: login, tabs y boot de módulos (notas, inventario, cotizaciones, precios, ventas)
 */
 
-import { initNotes } from "./notes.js?v=20261230a";
+import { initNotes } from "./notes.js?v=20261230b";
 import { initInventory } from "./inventory.js";
 import { initQuotes } from "./quotes.js";
 import { API } from "./api.esm.js";
@@ -292,7 +292,6 @@ const FEATURE_CATALOG = [
   { key: 'precios', label: 'Lista de precios' },
   { key: 'cashflow', label: 'Flujo de Caja' },
   { key: 'payroll', label: 'Nómina' },
-  { key: 'templates', label: 'Formatos / Plantillas' },
   { key: 'diagnosticoRenault', label: 'Diagnóstico Renault IA' }
 ];
 let lastFeaturesSyncTs = 0;
@@ -1507,13 +1506,6 @@ function featureOptionsList(){
         { key: 'importarCSV', label: 'Importar CSV' }
       ]
     },
-    templates: {
-      label: 'Formatos/Plantillas',
-      options: [
-        { key: 'duplicar', label: 'Duplicar Plantillas' },
-        { key: 'activar', label: 'Activar/Desactivar Plantillas' }
-      ]
-    }
   };
 }
 
